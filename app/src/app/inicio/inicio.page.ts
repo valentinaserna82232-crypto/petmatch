@@ -234,10 +234,14 @@ export class InicioPage implements OnInit {
     }
 
     if (confirm(`¿Eliminar definitivamente el registro de ${mascota.nombre}?`)) {
-      this.mascotasService.eliminarMascota(mascota.id).subscribe(() => {
-        alert('Mascota eliminada del registro.');
-        this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
-        this.cdr.detectChanges();
+      this.mascotasService.eliminarMascota(mascota.id).subscribe((res: any) => {
+        if (res && res.exito === false) {
+          alert('Error al eliminar: ' + res.mensaje);
+        } else {
+          alert('Mascota eliminada del registro.');
+          this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
+          this.cdr.detectChanges();
+        }
       });
     }
   }

@@ -399,9 +399,13 @@ export class AdminCrudModalComponent implements OnInit {
   eliminar() {
     if (this.mascotaExistente && this.mascotaExistente.id) {
       if (confirm(`¿Estás seguro de eliminar a ${this.mascotaExistente.nombre}? esta acción no se puede deshacer.`)) {
-        this.mascotasService.eliminarMascota(this.mascotaExistente.id).subscribe(() => {
-          alert('Mascota eliminada');
-          this.modalCtrl.dismiss({ reload: true });
+        this.mascotasService.eliminarMascota(this.mascotaExistente.id).subscribe((res: any) => {
+          if (res && res.exito === false) {
+            alert('Error al eliminar: ' + res.mensaje);
+          } else {
+            alert('Mascota eliminada');
+            this.modalCtrl.dismiss({ reload: true });
+          }
         });
       }
     }

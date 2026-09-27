@@ -241,14 +241,11 @@ export class MascotasService {
 
   // 3. ELIMINAR MASCOTA (DELETE)
   public eliminarMascota(id: number): Observable<any> {
-    return this.http.request<any>('delete', this.apiMascotasUrl, { body: { id } }).pipe(
+    return this.http.delete<any>(`${this.apiMascotasUrl}?id=${id}`).pipe(
       tap(() => this.cargarMascotas()),
       catchError(err => {
-        console.warn('API offline. Eliminando mascota localmente.', err);
-        const current = this.loadLocalMascotas();
-        const updated = current.filter(m => m.id !== id);
-        this.saveLocalMascotas(updated);
-        return of({ exito: true, mensaje: 'Mascota eliminada localmente' });
+        console.error('Error del servidor al eliminar:', err);
+        return of({ exito: false, mensaje: 'Error del servidor: ' + (err.message || 'Error desconocido') });
       })
     );
   }

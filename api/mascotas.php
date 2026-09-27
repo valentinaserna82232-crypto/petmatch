@@ -70,9 +70,10 @@ function normalizarFilaMascota($row, $conexion = null) {
 
     // Normalizar Estado Oficial
     $estadoActual = trim($row['estado'] ?? '');
-    if (empty($estadoActual) || strtolower($estadoActual) === 'disponible') {
-        $estadoActual = 'Disponible para adopción';
-    }
+
+if (empty($estadoActual) || strtolower($estadoActual) === 'disponible') {
+    $estadoActual = 'Disponible para adopción';
+}
     $row['estado'] = $estadoActual;
 
     // Normalizar Tipo de Caso
@@ -155,12 +156,14 @@ switch ($method) {
 
             // Filtro por Estado
             if (!empty($filtroEstado) && strcasecmp($filtroEstado, 'todos') !== 0 && strcasecmp($filtroEstado, 'all') !== 0) {
+                // Filtro específico solicitado
                 $sql .= " AND {$prefix}estado = ?";
                 $params[] = $filtroEstado;
                 $types .= "s";
             } elseif (empty($filtroEstado)) {
-                // Por defecto para el catálogo público general: solo disponibles para adopción
-                $sql .= " AND ({$prefix}estado = 'Disponible para adopción' OR {$prefix}estado = 'disponible' OR {$prefix}estado IS NULL)";
+                // Por defecto: mostrar TODOS los animales activos
+                // Solo se excluyen los ya finalizados (adoptados o reunidos con propietario)
+                $sql .= " AND ({$prefix}estado NOT IN ('Adoptado', 'Reunido con propietario') OR {$prefix}estado IS NULL)";
             }
 
             if (!empty($especie) && $especie !== 'All' && $especie !== 'Todos') {
@@ -417,9 +420,21 @@ switch ($method) {
         }
 
         if ($hasAnimales) {
+            // Eliminar el historial relacionado primero para evitar errores de Foreign Key
+            $stmtH = $conexion->prepare("DELETE FROM historial_estados_animal WHERE animal_id = ?");
+            if ($stmtH) {
+                $stmtH->bind_param("i", $id);
+                $stmtH->execute();
+                $stmtH->close();
+            }
+
             $stmt = $conexion->prepare("DELETE FROM animales WHERE id = ?");
             $stmt->bind_param("i", $id);
-            $stmt->execute();
+            if (!$stmt->execute()) {
+                echo json_encode(["exito" => false, "mensaje" => "Error MySQL: " . $stmt->error]);
+                $stmt->close();
+                exit();
+            }
             $stmt->close();
         }
 
@@ -430,7 +445,7 @@ switch ($method) {
             $stmt->close();
         }
 
-        echo json_encode(["exito" => true, "mensaje" => "Registro eliminado de TablePlus / MySQL"]);
+        echo json_encode(["exito" => true, "mensaje" => "Registro eliminado exitosamente"]);
         break;
 }
 
