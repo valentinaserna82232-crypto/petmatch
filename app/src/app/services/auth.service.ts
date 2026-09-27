@@ -19,7 +19,11 @@ export interface Usuario {
   providedIn: 'root'
 })
 export class AuthService {
-  private apiUrl = 'http://localhost/petmatch/api/auth.php';
+  private getBaseUrl(): string {
+    const host = window.location.hostname || 'localhost';
+    return `http://${host}`;
+  }
+  private apiUrl = this.getBaseUrl() + '/petmatch/api/auth.php';
   public readonly PIN_ADMIN_DEFAULT = '1234';
 
   private usuarioSubject = new BehaviorSubject<Usuario | null>(this.getStoredUser());
@@ -136,8 +140,8 @@ export class AuthService {
     const ts = new Date().getTime();
     return this.http.get<Usuario[]>(`${this.apiUrl}?action=list_users&t=${ts}`).pipe(
       catchError((err) => {
-        console.warn('Fallo auth.php list_users, consultando usuarios.php...', err);
-        return this.http.get<Usuario[]>(`http://localhost/petmatch/api/usuarios.php?t=${ts}`).pipe(
+        const baseUrl = this.getBaseUrl();
+        return this.http.get<Usuario[]>(`${baseUrl}/petmatch/api/usuarios.php?t=${ts}`).pipe(
           catchError((err2) => {
             console.error('Error cargando usuarios desde backend:', err2);
             return of([]);

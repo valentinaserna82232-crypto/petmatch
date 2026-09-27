@@ -593,7 +593,7 @@
     }
   }
 
-  .action-text {
+    .action-text {
     h3 {
       font-size: 0.95rem;
       font-weight: 700;
@@ -605,5 +605,100 @@
       color: #667085;
       margin: 0;
     }
+  }
+}
+
+// ESTILOS DE ESTADOS Y CONTROL DE CASOS
+.admin-state-filter-bar {
+  background: #FFFFFF;
+  padding: 12px 16px;
+  border-radius: 16px;
+  margin-bottom: 16px;
+  border: 1px solid #EAECF0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+
+  .filter-label {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #475467;
+    margin-bottom: 8px;
+  }
+
+  .filter-chips {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+
+    button {
+      background: #F8FAFC;
+      border: 1px solid #D0D5DD;
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #344054;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.2s ease;
+
+      &.active {
+        background: #00C2E8;
+        color: white;
+        border-color: #00C2E8;
+      }
+    }
+  }
+}
+
+.card-status-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+  z-index: 2;
+}
+
+.card-search-pill {
+  margin-top: 6px;
+  background: #EFF8FF;
+  border: 1px solid #B2DDFF;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  color: #175CD3;
+  font-weight: 600;
+
+  &.review-needed {
+    background: #FDF2FA;
+    border-color: #F6CEEC;
+    color: #C11574;
+    font-weight: 700;
+  }
+}
+
+.badge-available { background: #E6FBF2; color: #027A48; border: 1px solid #A6F4C5; }
+.badge-review { background: #F4EBFF; color: #6941C6; border: 1px solid #D6BBFB; }
+.badge-searching { background: #FEF3F2; color: #B42318; border: 1px solid #FECDCA; }
+.badge-adopted { background: #F2F4F7; color: #344054; border: 1px solid #D0D5DD; }
+.badge-in-process { background: #EFF8FF; color: #175CD3; border: 1px solid #B2DDFF; }
+.badge-eval { background: #FFF9EB; color: #B54708; border: 1px solid #FEDF89; }
+.badge-nodisp { background: #FEF3F2; color: #B42318; border: 1px solid #FECDCA; }
+
+.crud-btn.review-btn-card {
+  background: #F4EBFF;
+  color: #6941C6;
+  border-color: rgba(105, 65, 198, 0.3);
+  font-weight: 700;
+
+  &:hover {
+    background: #ECE9FE;
   }
 }

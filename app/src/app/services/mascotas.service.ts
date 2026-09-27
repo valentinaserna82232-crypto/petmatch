@@ -2,6 +2,31 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, Observer, of } from 'rxjs';
 import { catchError, tap } from 'rxjs/operators';
+import { environment } from '../../environments/environment';
+export type EstadoAnimal = 
+  | 'Perdido'
+  | 'Encontrado'
+  | 'Buscando propietario'
+  | 'Pendiente de revisión'
+  | 'Disponible para adopción'
+  | 'En proceso de adopción'
+  | 'Adoptado'
+  | 'Reunido con propietario'
+  | 'No disponible'
+  | 'En evaluación';
+
+export type TipoCaso = 'adopcion_directa' | 'encontrado' | 'perdido' | 'presunto_abandono';
+
+export interface HistorialEstado {
+  id?: number;
+  animal_id: number;
+  estado_anterior?: string;
+  estado_nuevo: string;
+  usuario_id?: number;
+  nombre_usuario?: string;
+  motivo_observacion?: string;
+  fecha_hora?: string;
+}
 
 export interface Mascota {
   id: number;
@@ -18,6 +43,14 @@ export interface Mascota {
   es_destacado?: boolean;
   responsable_nombre?: string;
   responsable_contacto?: string;
+  estado?: EstadoAnimal;
+  tipo_caso?: TipoCaso;
+  fecha_reporte?: string;
+  fecha_limite_revision?: string;
+  motivo_no_disponible?: string;
+  dias_busqueda?: number;
+  dias_restantes?: number;
+  historial?: HistorialEstado[];
 }
 
 export interface Avistamiento {
@@ -29,10 +62,11 @@ export interface Avistamiento {
   ubicacion: string;
   imagen_evidencia?: string;
   es_anonimo?: boolean;
-  tipo_reporte?: 'avistamiento' | 'maltrato';
+  tipo_reporte?: 'avistamiento' | 'maltrato' | 'encontrado' | 'perdido' | 'presunto_abandono';
   fecha_avistamiento?: string;
   nombre_usuario?: string;
-  estado?: string;
+  estado?: EstadoAnimal | string;
+  animal_id?: number;
 }
 
 export const ESPECIES_PRINCIPALES = ['Perro', 'Gato', 'Ave', 'Pez'];
@@ -41,9 +75,15 @@ export const ESPECIES_PRINCIPALES = ['Perro', 'Gato', 'Ave', 'Pez'];
   providedIn: 'root'
 })
 export class MascotasService {
-  private apiMascotasUrl = 'http://localhost/petmatch/api/mascotas.php';
-  private apiAvistamientosUrl = 'http://localhost/petmatch/api/avistamientos.php';
-  private apiUploadUrl = 'http://localhost/petmatch/api/upload.php';
+
+
+  private getBaseUrl(): string {
+    const host = window.location.hostname || 'localhost';
+    return `http://${host}`;
+  }
+  private apiMascotasUrl = this.getBaseUrl() + '/petmatch/api/mascotas.php';
+  private apiAvistamientosUrl = this.getBaseUrl() + '/petmatch/api/avistamientos.php';
+  private apiUploadUrl = this.getBaseUrl() + '/petmatch/api/upload.php';
 
   private mascotasSubject = new BehaviorSubject<Mascota[]>([]);
   public mascotas$: Observable<Mascota[]> = this.mascotasSubject.asObservable();
@@ -74,8 +114,8 @@ export class MascotasService {
   }
 
   // Cargar lista de mascotas DIRECTAMENTE de MySQL / TablePlus
-  public cargarMascotas(especie: string = 'Todos', busqueda: string = '') {
-    let url = `${this.apiMascotasUrl}?especie=${encodeURIComponent(especie)}&q=${encodeURIComponent(busqueda)}`;
+  public cargarMascotas(especie: string = 'Todos', busqueda: string = '', estado: string = '') {
+    let url = `${this.apiMascotasUrl}?especie=${encodeURIComponent(especie)}&q=${encodeURIComponent(busqueda)}&estado=${encodeURIComponent(estado)}`;
     this.http.get<Mascota[]>(url).pipe(
       tap((data: any) => {
         if (Array.isArray(data)) {
@@ -96,10 +136,45 @@ export class MascotasService {
           const q = busqueda.toLowerCase();
           list = list.filter(m => m.nombre.toLowerCase().includes(q) || m.descripcion.toLowerCase().includes(q));
         }
+        if (estado && estado !== 'todos' && estado !== 'Todos') {
+          list = list.filter(m => m.estado?.toLowerCase() === estado.toLowerCase());
+        }
         this.mascotasSubject.next(list);
         return of(list);
       })
     ).subscribe();
+  }
+
+  public obtenerMascotaPorId(id: number): Observable<Mascota | null> {
+    return this.http.get<Mascota>(`${this.apiMascotasUrl}?id=${id}`).pipe(
+      catchError(err => {
+        console.warn('Error al obtener mascota por id:', err);
+        const local = this.loadLocalMascotas().find(m => m.id === id);
+        return of(local || null);
+      })
+    );
+  }
+
+  public cambiarEstado(animalId: number, nuevoEstado: EstadoAnimal, usuarioId?: number, motivo?: string): Observable<any> {
+    const payload = {
+      action: 'cambiar_estado',
+      animal_id: animalId,
+      estado_nuevo: nuevoEstado,
+      usuario_id: usuarioId,
+      motivo_observacion: motivo || ''
+    };
+    return this.http.post<any>(this.apiMascotasUrl, payload).pipe(
+      tap(() => {
+        this.cargarMascotas();
+      }),
+      catchError(err => {
+        console.warn('Error al cambiar estado del animal en backend:', err);
+        const current = this.loadLocalMascotas();
+        const updated = current.map(m => m.id === animalId ? { ...m, estado: nuevoEstado, motivo_no_disponible: motivo } : m);
+        this.saveLocalMascotas(updated);
+        return of({ exito: true, mensaje: 'Estado actualizado localmente' });
+      })
+    );
   }
 
   // --- SUBIDA DE IMÁGENES DESDE EL DISPOSITIVO ---

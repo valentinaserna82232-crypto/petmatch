@@ -30,20 +30,38 @@ import { AuthService } from '../../services/auth.service';
 
         <!-- Selector de Tipo de Reporte -->
         <div class="type-selector">
-          <button [class.active]="tipoReporte === 'avistamiento'" (click)="tipoReporte = 'avistamiento'">
-            🐾 Avistamiento
+          <button [class.active]="tipoReporte === 'encontrado'" (click)="tipoReporte = 'encontrado'">
+            🐾 Encontrado
+          </button>
+          <button [class.active]="tipoReporte === 'perdido'" (click)="tipoReporte = 'perdido'">
+            🔍 Perdido
+          </button>
+          <button [class.active]="tipoReporte === 'presunto_abandono'" (click)="tipoReporte = 'presunto_abandono'">
+            📦 Presunto Abandono
           </button>
           <button [class.active]="tipoReporte === 'maltrato'" (click)="tipoReporte = 'maltrato'" class="danger-tab">
-            <ion-icon name="warning-outline"></ion-icon> Maltrato Animal
+            <ion-icon name="warning-outline"></ion-icon> Maltrato
           </button>
         </div>
 
-        <!-- Alerta de Denuncia Anónima -->
+        <!-- Banner Explicativo según Tipo de Caso -->
         <div class="anonymous-banner" [class.alert-danger]="tipoReporte === 'maltrato'">
           <ion-icon name="shield-checkmark-outline"></ion-icon>
-          <div>
-            <strong>Reporte 100% Anónimo y Seguro</strong>
-            <p>Puedes enviar la denuncia sin necesidad de iniciar sesión o registrarte.</p>
+          <div *ngIf="tipoReporte === 'encontrado'">
+            <strong>Animal Encontrado (Búsqueda de Propietario)</strong>
+            <p>Se activará el período oficial de 30 días para buscar y verificar a su propietario antes de evaluación para adopción.</p>
+          </div>
+          <div *ngIf="tipoReporte === 'perdido'">
+            <strong>Reporte de Animal Perdido</strong>
+            <p>Se publicará la alerta para que la comunidad ayude a localizar a tu mascota.</p>
+          </div>
+          <div *ngIf="tipoReporte === 'presunto_abandono'">
+            <strong>Caso Reportado como Presunto Abandono</strong>
+            <p>El caso entrará en evaluación administrativa directa por el equipo de protección animal.</p>
+          </div>
+          <div *ngIf="tipoReporte === 'maltrato'">
+            <strong>Denuncia de Maltrato Animal (100% Protegida)</strong>
+            <p>Puedes enviar la evidencia de forma anónima y segura.</p>
           </div>
         </div>
 
@@ -302,7 +320,7 @@ import { AuthService } from '../../services/auth.service';
   `]
 })
 export class ReporteModalComponent {
-  tipoReporte: 'avistamiento' | 'maltrato' = 'avistamiento';
+  tipoReporte: 'encontrado' | 'perdido' | 'presunto_abandono' | 'maltrato' = 'encontrado';
   nombre_animal = '';
   especie = 'Perro';
   esOtroEspecie = false;
@@ -312,7 +330,7 @@ export class ReporteModalComponent {
   imagenPreview: string | null = 'https://images.unsplash.com/photo-1548767797-d8c844163c4c?auto=format&fit=crop&w=800&q=80';
   subiendoImagen = false;
   descripcion = '';
-  esAnonimo = true;
+  esAnonimo = false;
 
   constructor(
     private modalCtrl: ModalController,
@@ -384,12 +402,15 @@ export class ReporteModalComponent {
     }
 
     const reportante = this.esAnonimo 
-      ? 'Anónimo (Denuncia Protegida)' 
+      ? 'Anónimo (Reporte Protegido)' 
       : (this.authService.usuarioActual?.nombre || 'Usuario Registrado');
 
-    const tituloCompleto = this.tipoReporte === 'maltrato' 
-      ? `[DENUNCIA MALTRATO] ${this.nombre_animal}` 
-      : `[AVISTAMIENTO] ${this.nombre_animal}`;
+    let prefijo = '[ENCONTRADO]';
+    if (this.tipoReporte === 'perdido') prefijo = '[PERDIDO]';
+    else if (this.tipoReporte === 'presunto_abandono') prefijo = '[PRESUNTO ABANDONO]';
+    else if (this.tipoReporte === 'maltrato') prefijo = '[DENUNCIA MALTRATO]';
+
+    const tituloCompleto = `${prefijo} ${this.nombre_animal.trim()}`;
 
     this.mascotasService.crearAvistamiento({
       nombre_animal: tituloCompleto,
@@ -397,9 +418,21 @@ export class ReporteModalComponent {
       ubicacion: this.ubicacion,
       descripcion: this.descripcion,
       imagen_evidencia: this.imagen_evidencia,
-      nombre_usuario: reportante
+      nombre_usuario: reportante,
+      usuario_id: this.esAnonimo ? undefined : (this.authService.usuarioActual?.id || undefined),
+      es_anonimo: this.esAnonimo,
+      tipo_reporte: this.tipoReporte
     }).subscribe(() => {
-      alert(`¡Reporte registrado con éxito de forma ANÓNIMA! Se ha guardado en TablePlus / MySQL.`);
+      let mensajeExito = '¡Reporte registrado exitosamente!';
+      if (this.tipoReporte === 'encontrado') {
+        mensajeExito = '¡Animal registrado como encontrado! Ha iniciado el período oficial de 30 días para buscar a su propietario.';
+      } else if (this.tipoReporte === 'presunto_abandono') {
+        mensajeExito = '¡Caso registrado como presunto abandono! Pasa a evaluación administrativa por el equipo de protección animal.';
+      } else if (this.tipoReporte === 'perdido') {
+        mensajeExito = '¡Alerta de mascota perdida registrada! La comunidad ya puede ver el reporte para ayudarte.';
+      }
+
+      alert(mensajeExito);
       this.modalCtrl.dismiss();
     });
   }

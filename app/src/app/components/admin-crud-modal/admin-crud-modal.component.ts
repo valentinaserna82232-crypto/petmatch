@@ -116,6 +116,23 @@ import { AuthService } from '../../services/auth.service';
           <textarea [(ngModel)]="form.descripcion" rows="4" placeholder="Describe la personalidad, estado de salud y condiciones del animal..." class="pm-input"></textarea>
         </div>
 
+        <!-- TIPO DE CASO (Sistema de Estados) -->
+        <div class="form-group">
+          <label>📋 Tipo de Caso *</label>
+          <select [(ngModel)]="form.tipo_caso" (ngModelChange)="onTipoCasoChange($event)" class="pm-input">
+            <option value="adopcion_directa">🏠 Adopción Directa (Animal disponible para adoptar)</option>
+            <option value="encontrado">🔍 Animal Encontrado (Buscando propietario, 30 días)</option>
+            <option value="perdido">📢 Animal Perdido (Reportado por propietario)</option>
+            <option value="presunto_abandono">⚠️ Presunto Abandono (En evaluación)</option>
+          </select>
+          <small class="tipo-hint" *ngIf="form.tipo_caso === 'encontrado'">
+            ⏱ Se activará automáticamente el contador de 30 días de búsqueda de propietario.
+          </small>
+          <small class="tipo-hint" *ngIf="form.tipo_caso === 'presunto_abandono'">
+            ⚠️ El caso quedará "En evaluación" hasta revisión administrativa.
+          </small>
+        </div>
+
         <div class="form-group">
           <label>Cuidador o Fundación Responsable</label>
           <input type="text" [(ngModel)]="form.responsable_nombre" placeholder="Nombre de contacto o fundación" class="pm-input" />
@@ -233,6 +250,13 @@ import { AuthService } from '../../services/auth.service';
       color: #98A2B3;
       margin: 8px 0 4px;
     }
+    .tipo-hint {
+      display: block;
+      margin-top: 6px;
+      font-size: 0.78rem;
+      color: #667085;
+      font-style: italic;
+    }
   `]
 })
 export class AdminCrudModalComponent implements OnInit {
@@ -255,7 +279,9 @@ export class AdminCrudModalComponent implements OnInit {
     descripcion: '',
     ubicacion: 'A 2km de distancia',
     imagen: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=800&q=80',
-    responsable_nombre: 'Fundación PetMatch'
+    responsable_nombre: 'Fundación PetMatch',
+    tipo_caso: 'adopcion_directa',
+    estado: 'Disponible para adopción'
   };
 
   constructor(
@@ -280,6 +306,22 @@ export class AdminCrudModalComponent implements OnInit {
 
   onEspecieChange() {
     this.esOtroEspecie = this.form.especie === 'Otro';
+  }
+
+  onTipoCasoChange(tipo: string) {
+    switch (tipo) {
+      case 'encontrado':
+        this.form.estado = 'Buscando propietario';
+        break;
+      case 'presunto_abandono':
+        this.form.estado = 'En evaluación';
+        break;
+      case 'perdido':
+        this.form.estado = 'Buscando propietario';
+        break;
+      default:
+        this.form.estado = 'Disponible para adopción';
+    }
   }
 
   cerrar() {

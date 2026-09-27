@@ -22,7 +22,7 @@ $hasMascotas = ($checkMascotas && $checkMascotas->num_rows > 0);
 
 $tablaMascotas = $hasAnimales ? 'animales' : 'mascotas';
 
-function normalizarFilaMascota($row) {
+function normalizarFilaMascota($row, $conexion = null) {
     // Normalizar ID
     $row['id'] = intval($row['id']);
 
@@ -68,6 +68,41 @@ function normalizarFilaMascota($row) {
 
     $row['es_destacado'] = isset($row['es_destacado']) ? (bool)$row['es_destacado'] : false;
 
+    // Normalizar Estado Oficial
+    $estadoActual = trim($row['estado'] ?? '');
+    if (empty($estadoActual) || strtolower($estadoActual) === 'disponible') {
+        $estadoActual = 'Disponible para adopción';
+    }
+    $row['estado'] = $estadoActual;
+
+    // Normalizar Tipo de Caso
+    $row['tipo_caso'] = !empty($row['tipo_caso']) ? $row['tipo_caso'] : 'adopcion_directa';
+
+    // Contador de 30 días para animales encontrados / buscando propietario
+    $fechaBase = !empty($row['fecha_reporte']) ? $row['fecha_reporte'] : (!empty($row['fecha_registro']) ? $row['fecha_registro'] : date('Y-m-d H:i:s'));
+    $tsBase = strtotime($fechaBase);
+    $diasTranscurridos = max(0, (int)floor((time() - $tsBase) / 86400));
+    $row['dias_busqueda'] = $diasTranscurridos;
+    $row['dias_restantes'] = max(0, 30 - $diasTranscurridos);
+
+    // Transición automática al cumplirse los 30 días
+    if ($diasTranscurridos >= 30 && $row['estado'] === 'Buscando propietario' && $conexion) {
+        $row['estado'] = 'Pendiente de revisión';
+        $animalId = $row['id'];
+        $conexion->query("UPDATE animales SET estado = 'Pendiente de revisión' WHERE id = {$animalId}");
+        
+        // Registrar en historial si no se ha registrado aún este cambio
+        $checkH = $conexion->query("SELECT id FROM historial_estados_animal WHERE animal_id = {$animalId} AND estado_nuevo = 'Pendiente de revisión' LIMIT 1");
+        if (!$checkH || $checkH->num_rows == 0) {
+            $stmtH = $conexion->prepare("INSERT INTO historial_estados_animal (animal_id, estado_anterior, estado_nuevo, motivo_observacion) VALUES (?, 'Buscando propietario', 'Pendiente de revisión', 'Período de búsqueda de 30 días calendario cumplido. Caso enviado a revisión administrativa.')");
+            if ($stmtH) {
+                $stmtH->bind_param("i", $animalId);
+                $stmtH->execute();
+                $stmtH->close();
+            }
+        }
+    }
+
     return $row;
 }
 
@@ -76,6 +111,7 @@ switch ($method) {
         $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
         $especie = isset($_GET['especie']) ? trim($_GET['especie']) : '';
         $busqueda = isset($_GET['q']) ? trim($_GET['q']) : '';
+        $filtroEstado = isset($_GET['estado']) ? trim($_GET['estado']) : '';
 
         if ($id > 0) {
             if ($hasAnimales) {
@@ -87,13 +123,27 @@ switch ($method) {
             $stmt->execute();
             $res = $stmt->get_result()->fetch_assoc();
             if ($res) {
-                $res = normalizarFilaMascota($res);
+                $res = normalizarFilaMascota($res, $conexion);
+
+                // Cargar historial de estados
+                $historial = [];
+                $stmtH = $conexion->prepare("SELECT h.*, u.nombre as nombre_usuario FROM historial_estados_animal h LEFT JOIN usuarios u ON h.usuario_id = u.id WHERE h.animal_id = ? ORDER BY h.id ASC");
+                if ($stmtH) {
+                    $stmtH->bind_param("i", $id);
+                    $stmtH->execute();
+                    $resH = $stmtH->get_result();
+                    while ($rowH = $resH->fetch_assoc()) {
+                        $historial[] = $rowH;
+                    }
+                    $stmtH->close();
+                }
+                $res['historial'] = $historial;
             }
             echo json_encode($res ? $res : ["mensaje" => "Mascota no encontrada"]);
             $stmt->close();
         } else {
             if ($hasAnimales) {
-                $sql = "SELECT a.*, u.nombre as responsable_nombre, u.telefono as responsable_contacto FROM animales a LEFT JOIN usuarios u ON a.usuario_id = u.id WHERE a.estado = 'disponible'";
+                $sql = "SELECT a.*, u.nombre as responsable_nombre, u.telefono as responsable_contacto FROM animales a LEFT JOIN usuarios u ON a.usuario_id = u.id WHERE 1=1";
                 $prefix = "a.";
             } else {
                 $sql = "SELECT * FROM mascotas WHERE 1=1";
@@ -102,6 +152,16 @@ switch ($method) {
 
             $params = [];
             $types = "";
+
+            // Filtro por Estado
+            if (!empty($filtroEstado) && strcasecmp($filtroEstado, 'todos') !== 0 && strcasecmp($filtroEstado, 'all') !== 0) {
+                $sql .= " AND {$prefix}estado = ?";
+                $params[] = $filtroEstado;
+                $types .= "s";
+            } elseif (empty($filtroEstado)) {
+                // Por defecto para el catálogo público general: solo disponibles para adopción
+                $sql .= " AND ({$prefix}estado = 'Disponible para adopción' OR {$prefix}estado = 'disponible' OR {$prefix}estado IS NULL)";
+            }
 
             if (!empty($especie) && $especie !== 'All' && $especie !== 'Todos') {
                 if (strcasecmp($especie, 'Otros') === 0) {
@@ -134,7 +194,7 @@ switch ($method) {
 
             $mascotas = [];
             while ($row = $result->fetch_assoc()) {
-                $mascotas[] = normalizarFilaMascota($row);
+                $mascotas[] = normalizarFilaMascota($row, $conexion);
             }
             echo json_encode($mascotas);
             $stmt->close();
@@ -142,6 +202,50 @@ switch ($method) {
         break;
 
     case 'POST':
+        // Acción administrativa: cambiar estado de animal con registro en historial
+        $action = isset($_GET['action']) ? trim($_GET['action']) : (isset($input['action']) ? trim($input['action']) : '');
+        if ($action === 'cambiar_estado') {
+            $animal_id = isset($input['animal_id']) ? intval($input['animal_id']) : 0;
+            $estado_nuevo = isset($input['estado_nuevo']) ? trim($input['estado_nuevo']) : '';
+            $usuario_id = isset($input['usuario_id']) ? intval($input['usuario_id']) : null;
+            $motivo = isset($input['motivo_observacion']) ? trim($input['motivo_observacion']) : '';
+
+            if ($animal_id <= 0 || empty($estado_nuevo)) {
+                echo json_encode(["exito" => false, "mensaje" => "Datos incompletos para cambio de estado"]);
+                exit();
+            }
+
+            // Obtener estado anterior
+            $stmtPrev = $conexion->prepare("SELECT estado, nombre FROM animales WHERE id = ?");
+            $stmtPrev->bind_param("i", $animal_id);
+            $stmtPrev->execute();
+            $prevRes = $stmtPrev->get_result()->fetch_assoc();
+            $stmtPrev->close();
+
+            $estado_anterior = $prevRes ? $prevRes['estado'] : 'Desconocido';
+
+            // Actualizar estado en animales
+            $motivoNoDisp = ($estado_nuevo === 'No disponible') ? $motivo : null;
+            $stmtUpd = $conexion->prepare("UPDATE animales SET estado = ?, motivo_no_disponible = ? WHERE id = ?");
+            $stmtUpd->bind_param("ssi", $estado_nuevo, $motivoNoDisp, $animal_id);
+            $stmtUpd->execute();
+            $stmtUpd->close();
+
+            // Insertar en historial_estados_animal
+            $stmtHist = $conexion->prepare("INSERT INTO historial_estados_animal (animal_id, estado_anterior, estado_nuevo, usuario_id, motivo_observacion) VALUES (?, ?, ?, ?, ?)");
+            $stmtHist->bind_param("issis", $animal_id, $estado_anterior, $estado_nuevo, $usuario_id, $motivo);
+            $stmtHist->execute();
+            $stmtHist->close();
+
+            echo json_encode([
+                "exito" => true,
+                "mensaje" => "Estado actualizado exitosamente a: " . $estado_nuevo,
+                "estado_anterior" => $estado_anterior,
+                "estado_nuevo" => $estado_nuevo
+            ]);
+            exit();
+        }
+
         $nombre = isset($input['nombre']) ? trim($input['nombre']) : '';
         $especie = isset($input['especie']) ? trim($input['especie']) : 'Perro';
         $raza = isset($input['raza']) ? trim($input['raza']) : '';
@@ -200,11 +304,23 @@ switch ($method) {
 
         $insertId = 0;
 
+        $estadoInicial = !empty($input['estado']) ? trim($input['estado']) : 'Disponible para adopción';
+        $tipoCaso = !empty($input['tipo_caso']) ? trim($input['tipo_caso']) : 'adopcion_directa';
+        $fechaLimiteRevision = ($tipoCaso === 'encontrado' || $estadoInicial === 'Buscando propietario') ? date('Y-m-d H:i:s', strtotime('+30 days')) : null;
+
         if ($hasAnimales) {
-            $stmt = $conexion->prepare("INSERT INTO animales (usuario_id, nombre, especie, raza, edad, sexo, estado, descripcion, ubicacion, foto) VALUES (?, ?, ?, ?, ?, ?, 'disponible', ?, ?, ?)");
-            $stmt->bind_param("isssissss", $usuario_id, $nombre, $especie, $raza, $edadInt, $genero, $descripcion, $ubicacion, $imagen);
+            $stmt = $conexion->prepare("INSERT INTO animales (usuario_id, nombre, especie, raza, edad, sexo, estado, tipo_caso, fecha_reporte, fecha_limite_revision, descripcion, ubicacion, foto) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?)");
+            $stmt->bind_param("isssisssssss", $usuario_id, $nombre, $especie, $raza, $edadInt, $genero, $estadoInicial, $tipoCaso, $fechaLimiteRevision, $descripcion, $ubicacion, $imagen);
             if ($stmt->execute()) {
                 $insertId = $stmt->insert_id;
+                
+                // Registrar estado inicial en historial
+                $stmtHInit = $conexion->prepare("INSERT INTO historial_estados_animal (animal_id, estado_anterior, estado_nuevo, usuario_id, motivo_observacion) VALUES (?, NULL, ?, ?, 'Registro inicial del animal en PetMatch')");
+                if ($stmtHInit) {
+                    $stmtHInit->bind_param("isis", $insertId, $estadoInicial, $usuario_id);
+                    $stmtHInit->execute();
+                    $stmtHInit->close();
+                }
             } else {
                 echo json_encode(["exito" => false, "mensaje" => "Error MySQL (animales): " . $stmt->error]);
                 $stmt->close();

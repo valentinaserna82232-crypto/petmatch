@@ -138,8 +138,9 @@
     </div>
 
     <!-- 3. PET CARDS GRID -->
+    <!-- 3. PET CARDS GRID -->
     <div class="section-title-row">
-      <h2>Mascotas Disponibles ({{ mascotas.length }})</h2>
+      <h2>Mascotas ({{ mascotas.length }})</h2>
       
       <!-- Botón Registrar Mascota (Requiere Iniciar Sesión) -->
       <button class="pm-btn-primary add-pet-btn" (click)="abrirFormularioCrear()">
@@ -148,12 +149,30 @@
       </button>
     </div>
 
+    <!-- Filtros de Estado Oficial para Administradores -->
+    <div *ngIf="authService.esAdmin" class="admin-state-filter-bar">
+      <span class="filter-label">Filtrar por Estado Oficial:</span>
+      <div class="filter-chips">
+        <button [class.active]="estadoFiltro === ''" (click)="filtrarPorEstado('')">Disponibles</button>
+        <button [class.active]="estadoFiltro === 'Pendiente de revisión'" (click)="filtrarPorEstado('Pendiente de revisión')">Pendientes de Revisión</button>
+        <button [class.active]="estadoFiltro === 'Buscando propietario'" (click)="filtrarPorEstado('Buscando propietario')">Buscando Propietario</button>
+        <button [class.active]="estadoFiltro === 'En evaluación'" (click)="filtrarPorEstado('En evaluación')">En Evaluación</button>
+        <button [class.active]="estadoFiltro === 'todos'" (click)="filtrarPorEstado('todos')">Todos los Casos</button>
+      </div>
+    </div>
+
     <div class="pets-grid">
       <div *ngFor="let m of mascotas" class="pet-card" (click)="verDetalles(m)">
         
         <!-- Image & Distance Pill -->
         <div class="pet-img-box">
           <img [src]="m.imagen" [alt]="m.nombre" loading="lazy" />
+          
+          <!-- Badge de Estado Oficial -->
+          <div class="card-status-badge" [ngClass]="badgeClass(m.estado)">
+            {{ m.estado || 'Disponible para adopción' }}
+          </div>
+
           <div class="distance-pill">
             <ion-icon name="location-sharp"></ion-icon>
             <span>{{ m.ubicacion }}</span>
@@ -175,15 +194,26 @@
             </button>
           </div>
 
-          <!-- CONTROLES EXCLUSIVOS DE ADMINISTRADOR (MODIFICAR & ELIMINAR CRUD) -->
+          <!-- Contador de Búsqueda si aplica -->
+          <div *ngIf="m.dias_busqueda !== undefined && (m.tipo_caso === 'encontrado' || m.estado === 'Buscando propietario')" class="card-search-pill">
+            <span>🕒 Día {{ m.dias_busqueda }}/30 de búsqueda</span>
+          </div>
+          <div *ngIf="m.estado === 'Pendiente de revisión'" class="card-search-pill review-needed">
+            <span>⚠️ Requiere revisión administrativa</span>
+          </div>
+
+          <!-- CONTROLES EXCLUSIVOS DE ADMINISTRADOR (MODIFICAR, REVISAR & ELIMINAR CRUD) -->
           <div *ngIf="authService.esAdmin" class="admin-crud-actions">
             <span class="admin-label">Controles de Administrador:</span>
             <div class="btn-group">
+              <button class="crud-btn review-btn-card" (click)="revisarCasoAdmin($event, m)" title="Revisión Administrativa / Cambiar Estado">
+                <ion-icon name="shield-checkmark-sharp"></ion-icon> Dictamen
+              </button>
               <button class="crud-btn edit" (click)="editarMascota($event, m)" title="Modificar Registro (Update)">
-                <ion-icon name="create-outline"></ion-icon> Modificar
+                <ion-icon name="create-outline"></ion-icon> Editar
               </button>
               <button class="crud-btn delete" (click)="eliminarMascotaDirecto($event, m)" title="Eliminar Registro (Delete)">
-                <ion-icon name="trash-outline"></ion-icon> Eliminar
+                <ion-icon name="trash-outline"></ion-icon>
               </button>
             </div>
           </div>

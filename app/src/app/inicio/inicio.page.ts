@@ -39,6 +39,7 @@ import { AdminCrudModalComponent } from '../components/admin-crud-modal/admin-cr
 import { AuthModalComponent } from '../components/auth-modal/auth-modal.component';
 import { ReporteModalComponent } from '../components/reporte-modal/reporte-modal.component';
 import { AdminUsersModalComponent } from '../components/admin-users-modal/admin-users-modal.component';
+import { RevisionCasoModalComponent } from '../components/revision-caso-modal/revision-caso-modal.component';
 
 @Component({
   selector: 'app-inicio',
@@ -140,15 +141,34 @@ export class InicioPage implements OnInit {
     }
   }
 
+  estadoFiltro = '';
+
+  filtrarPorEstado(estado: string) {
+    this.estadoFiltro = estado;
+    this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda, this.estadoFiltro);
+  }
+
+  badgeClass(estado?: string): string {
+    switch (estado) {
+      case 'Disponible para adopción': return 'badge-available';
+      case 'Pendiente de revisión': return 'badge-review';
+      case 'Buscando propietario': return 'badge-searching';
+      case 'En proceso de adopción': return 'badge-in-process';
+      case 'Adoptado': return 'badge-adopted';
+      case 'No disponible': return 'badge-nodisp';
+      default: return 'badge-eval';
+    }
+  }
+
   seleccionarOtraEspecie(especie: string) {
     this.otraEspecieSeleccionada = especie;
     this.categoriaSeleccionada = especie ? especie : 'Otros';
     this.otrosAbierto = true;
-    this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
+    this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda, this.estadoFiltro);
   }
 
   onBuscar() {
-    this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
+    this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda, this.estadoFiltro);
   }
 
   toggleBusqueda() {
@@ -161,6 +181,9 @@ export class InicioPage implements OnInit {
     const modal = await this.modalCtrl.create({
       component: MascotaModalComponent,
       componentProps: { mascota }
+    });
+    modal.onDidDismiss().then(() => {
+      this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda, this.estadoFiltro);
     });
     await modal.present();
   }
@@ -217,6 +240,25 @@ export class InicioPage implements OnInit {
         this.cdr.detectChanges();
       });
     }
+  }
+
+  // Revisión Administrativa de Caso (Dictamen Oficial)
+  async revisarCasoAdmin(event: Event, mascota: Mascota) {
+    event.stopPropagation();
+    if (!this.authService.esAdmin) {
+      alert('Solo el Administrador puede realizar revisiones oficiales.');
+      return;
+    }
+
+    const modal = await this.modalCtrl.create({
+      component: RevisionCasoModalComponent,
+      componentProps: { mascota }
+    });
+    modal.onDidDismiss().then(() => {
+      this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda, this.estadoFiltro);
+      this.cdr.detectChanges();
+    });
+    await modal.present();
   }
 
   // Modal Autenticación / Registro

@@ -72,14 +72,60 @@ switch ($method) {
             }
         }
 
+        // Determinar estado oficial según tipo de reporte
+        $estadoReporte = 'Encontrado';
+        $tipoCasoAnimal = 'encontrado';
+        $estadoInicialAnimal = 'Buscando propietario';
+        $motivoHistorial = 'Animal registrado como encontrado. Inicia período de búsqueda de 30 días para localizar a su propietario.';
+
+        if ($tipo_reporte === 'perdido') {
+            $estadoReporte = 'Perdido';
+            $tipoCasoAnimal = 'perdido';
+            $estadoInicialAnimal = 'Perdido';
+            $motivoHistorial = 'Propietario registró reporte de animal perdido.';
+        } elseif ($tipo_reporte === 'presunto_abandono' || $tipo_reporte === 'abandono') {
+            $estadoReporte = 'En evaluación';
+            $tipoCasoAnimal = 'presunto_abandono';
+            $estadoInicialAnimal = 'En evaluación';
+            $motivoHistorial = 'Caso reportado como presunto abandono. En evaluación administrativa directa.';
+        } elseif ($tipo_reporte === 'maltrato') {
+            $estadoReporte = 'En evaluación';
+            $tipoCasoAnimal = 'maltrato';
+            $estadoInicialAnimal = 'En evaluación';
+            $motivoHistorial = 'Reporte de presunto maltrato animal enviado para evaluación.';
+        }
+
+        // Crear animal correspondiente en tabla animales si es un caso de animal
+        $createdAnimalId = null;
+        $fechaLimite = ($tipoCasoAnimal === 'encontrado') ? date('Y-m-d H:i:s', strtotime('+30 days')) : null;
+        $usuarioAnimalId = ($usuario_id !== null && $usuario_id > 0) ? $usuario_id : 1;
+
+        $stmtAnimal = $conexion->prepare("INSERT INTO animales (usuario_id, nombre, especie, estado, tipo_caso, fecha_reporte, fecha_limite_revision, descripcion, ubicacion, foto) VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?)");
+        if ($stmtAnimal) {
+            $stmtAnimal->bind_param("issssssss", $usuarioAnimalId, $nombre_animal, $especie, $estadoInicialAnimal, $tipoCasoAnimal, $fechaLimite, $descripcion, $ubicacion, $imagen_evidencia);
+            if ($stmtAnimal->execute()) {
+                $createdAnimalId = $stmtAnimal->insert_id;
+
+                // Registrar en historial de estados
+                $stmtH = $conexion->prepare("INSERT INTO historial_estados_animal (animal_id, estado_anterior, estado_nuevo, usuario_id, motivo_observacion) VALUES (?, ?, ?, ?, ?)");
+                if ($stmtH) {
+                    $estAnt = ($tipoCasoAnimal === 'encontrado') ? 'Encontrado' : null;
+                    $stmtH->bind_param("issis", $createdAnimalId, $estAnt, $estadoInicialAnimal, $usuario_id, $motivoHistorial);
+                    $stmtH->execute();
+                    $stmtH->close();
+                }
+            }
+            $stmtAnimal->close();
+        }
+
         // Insertar en avistamientos
-        $stmt = $conexion->prepare("INSERT INTO avistamientos (usuario_id, nombre_animal, especie, descripcion, ubicacion, foto, es_anonimo, tipo_reporte, fecha_avistamiento) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("isssssiss", $usuario_id, $nombre_animal, $especie, $descripcion, $ubicacion, $imagen_evidencia, $es_anonimo, $tipo_reporte, $fecha_avistamiento);
+        $stmt = $conexion->prepare("INSERT INTO avistamientos (usuario_id, nombre_animal, especie, descripcion, ubicacion, foto, es_anonimo, tipo_reporte, fecha_avistamiento, estado, animal_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("isssssisssi", $usuario_id, $nombre_animal, $especie, $descripcion, $ubicacion, $imagen_evidencia, $es_anonimo, $tipo_reporte, $fecha_avistamiento, $estadoReporte, $createdAnimalId);
 
         if ($stmt->execute()) {
             $last_id = $stmt->insert_id;
 
-            // Si es denuncia de maltrato, registrar también en la tabla 'denuncias' de TablePlus
+            // Si es denuncia de maltrato, registrar también en la tabla 'denuncias'
             if ($tipo_reporte === 'maltrato' || strpos($nombre_animal, 'DENUNCIA') !== false) {
                 $stmtDenuncia = $conexion->prepare("INSERT INTO denuncias (usuario_id, tipo, descripcion, ubicacion, foto, es_anonima, estado) VALUES (?, 'Maltrato Animal', ?, ?, ?, ?, 'pendiente')");
                 $stmtDenuncia->bind_param("isssi", $usuario_id, $descripcion, $ubicacion, $imagen_evidencia, $es_anonimo);
@@ -87,7 +133,13 @@ switch ($method) {
                 $stmtDenuncia->close();
             }
 
-            echo json_encode(["exito" => true, "id" => $last_id, "mensaje" => "Reporte guardado con éxito en TablePlus"]);
+            echo json_encode([
+                "exito" => true,
+                "id" => $last_id,
+                "animal_id" => $createdAnimalId,
+                "estado" => $estadoReporte,
+                "mensaje" => "Reporte guardado con éxito"
+            ]);
         } else {
             echo json_encode(["exito" => false, "mensaje" => "Error MySQL: " . $stmt->error]);
         }
