@@ -1,0 +1,118 @@
+<?php
+header("Content-Type: application/json; charset=UTF-8");
+include("conexion.php");
+
+if ($conexion->connect_error) {
+    echo json_encode(["error" => "Error de conexión a la base de datos", "db_offline" => true]);
+    exit();
+}
+
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+$input = json_decode(file_get_contents("php://input"), true);
+if (!$input) {
+    $input = $_POST;
+}
+
+switch ($method) {
+    case 'GET':
+        $sql = "SELECT a.*, u.nombre as nombre_usuario FROM avistamientos a LEFT JOIN usuarios u ON a.usuario_id = u.id ORDER BY a.id DESC";
+        $result = $conexion->query($sql);
+        $reportes = [];
+        if ($result) {
+            while ($row = $result->fetch_assoc()) {
+                if (!isset($row['imagen_evidencia']) && isset($row['foto'])) {
+                    $row['imagen_evidencia'] = $row['foto'];
+                }
+                $row['es_anonimo'] = isset($row['es_anonimo']) ? (bool)$row['es_anonimo'] : true;
+                $reportes[] = $row;
+            }
+        }
+        echo json_encode($reportes);
+        break;
+
+    case 'POST':
+        $usuario_id = isset($input['usuario_id']) ? intval($input['usuario_id']) : null;
+        if ($usuario_id !== null && $usuario_id > 0) {
+            $uCheck = $conexion->query("SELECT id FROM usuarios WHERE id = {$usuario_id}");
+            if (!$uCheck || $uCheck->num_rows == 0) {
+                $usuario_id = null;
+            }
+        } else {
+            $usuario_id = null;
+        }
+
+        $nombre_animal = isset($input['nombre_animal']) ? trim($input['nombre_animal']) : 'Avistamiento';
+        $especie = isset($input['especie']) ? trim($input['especie']) : 'Desconocida';
+        $descripcion = isset($input['descripcion']) ? trim($input['descripcion']) : '';
+        $ubicacion = isset($input['ubicacion']) ? trim($input['ubicacion']) : '';
+        $imagen_evidencia = isset($input['imagen_evidencia']) ? trim($input['imagen_evidencia']) : (isset($input['foto']) ? trim($input['foto']) : '');
+        $es_anonimo = isset($input['es_anonimo']) && $input['es_anonimo'] ? 1 : 0;
+        $tipo_reporte = isset($input['tipo_reporte']) ? trim($input['tipo_reporte']) : 'avistamiento';
+        $fecha_avistamiento = date("Y-m-d");
+
+        if (empty($nombre_animal) || empty($descripcion) || empty($ubicacion)) {
+            echo json_encode(["exito" => false, "mensaje" => "Todos los campos del reporte son obligatorios"]);
+            exit();
+        }
+
+        // Si la imagen viene en base64, guardarla en disco
+        if (!empty($imagen_evidencia) && preg_match('/^data:image\/(\w+);base64,/', $imagen_evidencia, $matches)) {
+            $uploadDir = __DIR__ . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR;
+            if (!is_dir($uploadDir)) {
+                @mkdir($uploadDir, 0777, true);
+            }
+            $ext = strtolower($matches[1]);
+            if ($ext === 'jpeg') $ext = 'jpg';
+            $base64Data = substr($imagen_evidencia, strpos($imagen_evidencia, ',') + 1);
+            $fileName = 'report_' . uniqid() . '.' . $ext;
+            if (@file_put_contents($uploadDir . $fileName, base64_decode($base64Data))) {
+                $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https://" : "http://";
+                $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+                $imagen_evidencia = $protocol . $host . '/petmatch/api/uploads/' . $fileName;
+            }
+        }
+
+        // Insertar en avistamientos
+        $stmt = $conexion->prepare("INSERT INTO avistamientos (usuario_id, nombre_animal, especie, descripcion, ubicacion, foto, es_anonimo, tipo_reporte, fecha_avistamiento) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("isssssiss", $usuario_id, $nombre_animal, $especie, $descripcion, $ubicacion, $imagen_evidencia, $es_anonimo, $tipo_reporte, $fecha_avistamiento);
+
+        if ($stmt->execute()) {
+            $last_id = $stmt->insert_id;
+
+            // Si es denuncia de maltrato, registrar también en la tabla 'denuncias' de TablePlus
+            if ($tipo_reporte === 'maltrato' || strpos($nombre_animal, 'DENUNCIA') !== false) {
+                $stmtDenuncia = $conexion->prepare("INSERT INTO denuncias (usuario_id, tipo, descripcion, ubicacion, foto, es_anonima, estado) VALUES (?, 'Maltrato Animal', ?, ?, ?, ?, 'pendiente')");
+                $stmtDenuncia->bind_param("isssi", $usuario_id, $descripcion, $ubicacion, $imagen_evidencia, $es_anonimo);
+                $stmtDenuncia->execute();
+                $stmtDenuncia->close();
+            }
+
+            echo json_encode(["exito" => true, "id" => $last_id, "mensaje" => "Reporte guardado con éxito en TablePlus"]);
+        } else {
+            echo json_encode(["exito" => false, "mensaje" => "Error MySQL: " . $stmt->error]);
+        }
+        $stmt->close();
+        break;
+
+    case 'DELETE':
+        $id = isset($input['id']) ? intval($input['id']) : (isset($_GET['id']) ? intval($_GET['id']) : 0);
+
+        if ($id <= 0) {
+            echo json_encode(["exito" => false, "mensaje" => "ID no válido"]);
+            exit();
+        }
+
+        $stmt = $conexion->prepare("DELETE FROM avistamientos WHERE id = ?");
+        $stmt->bind_param("i", $id);
+
+        if ($stmt->execute()) {
+            echo json_encode(["exito" => true, "mensaje" => "Reporte eliminado de TablePlus"]);
+        } else {
+            echo json_encode(["exito" => false, "mensaje" => "Error al eliminar"]);
+        }
+        $stmt->close();
+        break;
+}
+
+$conexion->close();
+?>
