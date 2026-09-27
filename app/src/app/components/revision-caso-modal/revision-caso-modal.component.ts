@@ -45,17 +45,12 @@ import { AuthService } from '../../services/auth.service';
           </div>
         </div>
 
-        <!-- Alerta de Contador si aplica -->
-        <div *ngIf="mascota.dias_busqueda !== undefined" class="counter-box" [class.completed]="(mascota.dias_busqueda || 0) >= 30">
+        <!-- Alerta de tiempo activo -->
+        <div *ngIf="mascota.dias_busqueda !== undefined" class="counter-box">
           <ion-icon name="time-outline"></ion-icon>
           <div>
-            <strong>Período oficial de búsqueda de propietario:</strong>
-            <p *ngIf="(mascota.dias_busqueda || 0) < 30">
-              Tiempo transcurrido: {{ mascota.dias_busqueda }} días | Días restantes para revisión: {{ mascota.dias_restantes }}
-            </p>
-            <p *ngIf="(mascota.dias_busqueda || 0) >= 30">
-              El período de búsqueda (30 días) ha finalizado. El caso requiere dictamen administrativo para definir su destino.
-            </p>
+            <strong>Tiempo activo del reporte:</strong>
+            <p>Este animal lleva {{ mascota.dias_busqueda }} días reportado en el sistema.</p>
           </div>
         </div>
 

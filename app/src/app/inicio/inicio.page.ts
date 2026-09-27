@@ -58,12 +58,30 @@ import { RevisionCasoModalComponent } from '../components/revision-caso-modal/re
 export class InicioPage implements OnInit {
   usuarioActual: Usuario | null = null;
   mascotas: Mascota[] = [];
+  
+  // NAVEGACIÓN PRINCIPAL: Separación conceptual de módulos
+  seccionPrincipal: 'adopciones' | 'reportes' = 'adopciones';
+  subSeccionReportes: string = 'perdido';
+
   categoriaSeleccionada = 'All';
   otraEspecieSeleccionada = '';
   otrosAbierto = false;
   busqueda = '';
   busquedaAbierta = false;
   especiesOtras = ['Conejo', 'Hámster', 'Tortuga', 'Caballo', 'Cerdo', 'Erizo'];
+
+  get mascotasFiltradas() {
+    if (this.seccionPrincipal === 'adopciones') {
+      // Adopciones: Mostrar SOLAMENTE los que explícitamente están disponibles para adopción
+      return this.mascotas.filter(m => 
+        (m.estado === 'Disponible para adopción' || m.estado === 'En proceso de adopción') && 
+        (m.tipo_caso === 'adopcion_directa' || !m.tipo_caso)
+      );
+    } else {
+      // Reportes: Filtrar según la pestaña activa (perdido, encontrado, presunto_abandono, maltrato)
+      return this.mascotas.filter(m => m.tipo_caso === this.subSeccionReportes);
+    }
+  }
 
   categorias = [
     { id: 'All', nombre: 'Todas', icono: 'paw' },

@@ -9,7 +9,9 @@
     
     <!-- TARJETA DE PERFIL (SI ESTÁ LOGUEADO) -->
     <ng-container *ngIf="authService.estaAutenticado; else noUser">
-      <div class="profile-card">
+      
+      <!-- Vista de lectura -->
+      <div class="profile-card" *ngIf="!modoEdicion">
         <div class="avatar-wrapper">
           <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80" alt="Avatar" />
           <span class="role-badge" [class.admin]="authService.esAdmin">
@@ -29,10 +31,49 @@
           </p>
         </div>
 
+        <button class="pm-btn-primary full-btn" style="margin-bottom: 10px;" (click)="editarPerfil()">
+          <ion-icon name="create-outline"></ion-icon>
+          Editar Perfil
+        </button>
+
         <button class="pm-btn-danger logout-btn" (click)="cerrarSesion()">
           <ion-icon name="log-out-outline"></ion-icon>
           Cerrar Sesión Activa
         </button>
+      </div>
+
+      <!-- Vista de edición -->
+      <div class="profile-card edit-mode" *ngIf="modoEdicion">
+        <h2 style="text-align: center; margin-bottom: 20px; font-weight: 800; color: #101828;">Editar Perfil</h2>
+        
+        <div class="form-group" style="margin-bottom: 15px; text-align: left;">
+          <label style="display: block; font-weight: 700; color: #344054; margin-bottom: 6px; font-size: 0.9rem;">Nombre *</label>
+          <input type="text" class="pm-input" [(ngModel)]="usuarioEditado.nombre" style="width: 100%; padding: 12px; border-radius: 10px; border: 1.5px solid #D0D5DD; font-size: 1rem;">
+        </div>
+        
+        <div class="form-group" style="margin-bottom: 15px; text-align: left;">
+          <label style="display: block; font-weight: 700; color: #344054; margin-bottom: 6px; font-size: 0.9rem;">Apellido</label>
+          <input type="text" class="pm-input" [(ngModel)]="usuarioEditado.apellido" style="width: 100%; padding: 12px; border-radius: 10px; border: 1.5px solid #D0D5DD; font-size: 1rem;">
+        </div>
+
+        <div class="form-group" style="margin-bottom: 15px; text-align: left;">
+          <label style="display: block; font-weight: 700; color: #344054; margin-bottom: 6px; font-size: 0.9rem;">Teléfono</label>
+          <input type="tel" class="pm-input" [(ngModel)]="usuarioEditado.telefono" style="width: 100%; padding: 12px; border-radius: 10px; border: 1.5px solid #D0D5DD; font-size: 1rem;">
+        </div>
+
+        <div class="form-group" style="margin-bottom: 20px; text-align: left;">
+          <label style="display: block; font-weight: 700; color: #344054; margin-bottom: 6px; font-size: 0.9rem;">Ciudad</label>
+          <input type="text" class="pm-input" [(ngModel)]="usuarioEditado.ciudad" style="width: 100%; padding: 12px; border-radius: 10px; border: 1.5px solid #D0D5DD; font-size: 1rem;">
+        </div>
+
+        <div style="display: flex; gap: 10px;">
+          <button class="pm-btn-primary" style="flex: 1; border-radius: 12px; padding: 14px; font-weight: 700; font-size: 1rem; border: none; color: white;" (click)="guardarCambios()" [disabled]="guardando">
+            <ion-icon name="save-outline"></ion-icon> Guardar
+          </button>
+          <button class="pm-btn-white" style="flex: 1; border-radius: 12px; padding: 14px; font-weight: 700; font-size: 1rem; border: 1.5px solid #D0D5DD; background: white; color: #344054;" (click)="cancelarEdicion()">
+            <ion-icon name="close-circle-outline"></ion-icon> Cancelar
+          </button>
+        </div>
       </div>
     </ng-container>
 

@@ -79,30 +79,13 @@ if (empty($estadoActual) || strtolower($estadoActual) === 'disponible') {
     // Normalizar Tipo de Caso
     $row['tipo_caso'] = !empty($row['tipo_caso']) ? $row['tipo_caso'] : 'adopcion_directa';
 
-    // Contador de 30 días para animales encontrados / buscando propietario
+    // Contador de días activo para reportes (perdidos, encontrados, etc.)
     $fechaBase = !empty($row['fecha_reporte']) ? $row['fecha_reporte'] : (!empty($row['fecha_registro']) ? $row['fecha_registro'] : date('Y-m-d H:i:s'));
     $tsBase = strtotime($fechaBase);
     $diasTranscurridos = max(0, (int)floor((time() - $tsBase) / 86400));
     $row['dias_busqueda'] = $diasTranscurridos;
-    $row['dias_restantes'] = max(0, 30 - $diasTranscurridos);
-
-    // Transición automática al cumplirse los 30 días
-    if ($diasTranscurridos >= 30 && $row['estado'] === 'Buscando propietario' && $conexion) {
-        $row['estado'] = 'Pendiente de revisión';
-        $animalId = $row['id'];
-        $conexion->query("UPDATE animales SET estado = 'Pendiente de revisión' WHERE id = {$animalId}");
-        
-        // Registrar en historial si no se ha registrado aún este cambio
-        $checkH = $conexion->query("SELECT id FROM historial_estados_animal WHERE animal_id = {$animalId} AND estado_nuevo = 'Pendiente de revisión' LIMIT 1");
-        if (!$checkH || $checkH->num_rows == 0) {
-            $stmtH = $conexion->prepare("INSERT INTO historial_estados_animal (animal_id, estado_anterior, estado_nuevo, motivo_observacion) VALUES (?, 'Buscando propietario', 'Pendiente de revisión', 'Período de búsqueda de 30 días calendario cumplido. Caso enviado a revisión administrativa.')");
-            if ($stmtH) {
-                $stmtH->bind_param("i", $animalId);
-                $stmtH->execute();
-                $stmtH->close();
-            }
-        }
-    }
+    // Eliminada la cuenta regresiva (dias_restantes) y la transición automática de 30 días,
+    // porque un animal perdido/encontrado debe permanecer en ese estado a menos que se cambie explícitamente.
 
     return $row;
 }

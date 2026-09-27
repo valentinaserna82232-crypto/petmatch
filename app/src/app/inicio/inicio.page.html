@@ -138,15 +138,41 @@
     </div>
 
     <!-- 3. PET CARDS GRID -->
-    <!-- 3. PET CARDS GRID -->
-    <div class="section-title-row">
-      <h2>Mascotas ({{ mascotas.length }})</h2>
-      
-      <!-- Botón Registrar Mascota (Requiere Iniciar Sesión) -->
-      <button class="pm-btn-primary add-pet-btn" (click)="abrirFormularioCrear()">
-        <ion-icon name="add-circle-outline"></ion-icon>
-        <span>Publicar Mascota</span>
-      </button>
+    <div class="section-title-row" style="flex-direction: column; align-items: stretch; gap: 10px;">
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h2>{{ seccionPrincipal === 'adopciones' ? 'Adopciones' : 'Reportes' }} ({{ mascotasFiltradas.length }})</h2>
+        <!-- Botón Registrar Mascota (Requiere Iniciar Sesión) -->
+        <button class="pm-btn-primary add-pet-btn" (click)="abrirFormularioCrear()">
+          <ion-icon name="add-circle-outline"></ion-icon>
+          <span>Publicar / Reportar</span>
+        </button>
+      </div>
+
+      <!-- Navegación Principal de Módulos -->
+      <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+        <button class="pm-btn-white" [style.background]="seccionPrincipal === 'adopciones' ? '#00C2E8' : '#fff'" [style.color]="seccionPrincipal === 'adopciones' ? '#fff' : '#333'" (click)="seccionPrincipal = 'adopciones'">
+          🏠 Adopciones
+        </button>
+        <button class="pm-btn-white" [style.background]="seccionPrincipal === 'reportes' ? '#00C2E8' : '#fff'" [style.color]="seccionPrincipal === 'reportes' ? '#fff' : '#333'" (click)="seccionPrincipal = 'reportes'">
+          🚨 Reportes
+        </button>
+      </div>
+
+      <!-- Sub-navegación para Reportes -->
+      <div *ngIf="seccionPrincipal === 'reportes'" style="display: flex; gap: 8px; overflow-x: auto; padding-bottom: 5px;">
+        <button class="pm-btn-white" [style.background]="subSeccionReportes === 'perdido' ? '#FF9800' : '#fff'" [style.color]="subSeccionReportes === 'perdido' ? '#fff' : '#333'" style="padding: 5px 10px; font-size: 0.85rem;" (click)="subSeccionReportes = 'perdido'">
+          🐾 Perdidos
+        </button>
+        <button class="pm-btn-white" [style.background]="subSeccionReportes === 'encontrado' ? '#4CAF50' : '#fff'" [style.color]="subSeccionReportes === 'encontrado' ? '#fff' : '#333'" style="padding: 5px 10px; font-size: 0.85rem;" (click)="subSeccionReportes = 'encontrado'">
+          🔎 Encontrados
+        </button>
+        <button class="pm-btn-white" [style.background]="subSeccionReportes === 'presunto_abandono' ? '#F44336' : '#fff'" [style.color]="subSeccionReportes === 'presunto_abandono' ? '#fff' : '#333'" style="padding: 5px 10px; font-size: 0.85rem;" (click)="subSeccionReportes = 'presunto_abandono'">
+          🏠 Abandonados
+        </button>
+        <button class="pm-btn-white" [style.background]="subSeccionReportes === 'maltrato' ? '#9C27B0' : '#fff'" [style.color]="subSeccionReportes === 'maltrato' ? '#fff' : '#333'" style="padding: 5px 10px; font-size: 0.85rem;" (click)="subSeccionReportes = 'maltrato'">
+          🚨 Maltrato
+        </button>
+      </div>
     </div>
 
     <!-- Filtros de Estado Oficial para Administradores -->
@@ -162,7 +188,7 @@
     </div>
 
     <div class="pets-grid">
-      <div *ngFor="let m of mascotas" class="pet-card" (click)="verDetalles(m)">
+      <div *ngFor="let m of mascotasFiltradas" class="pet-card" (click)="verDetalles(m)">
         
         <!-- Image & Distance Pill -->
         <div class="pet-img-box">

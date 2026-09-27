@@ -55,26 +55,18 @@ import { RevisionCasoModalComponent } from '../revision-caso-modal/revision-caso
           </button>
         </div>
 
-        <!-- CONTADOR DE 30 DÍAS PARA ANIMALES ENCONTRADOS -->
-        <div *ngIf="mascota.tipo_caso === 'encontrado' || mascota.estado === 'Buscando propietario' || mascota.estado === 'Pendiente de revisión'" 
-             class="search-counter-card" 
-             [class.review-required]="(mascota.dias_busqueda || 0) >= 30 || mascota.estado === 'Pendiente de revisión'">
+        <!-- TIEMPO ACTIVO PARA REPORTES -->
+        <div *ngIf="mascota.tipo_caso === 'encontrado' || mascota.tipo_caso === 'perdido' || mascota.estado === 'Buscando propietario'" 
+             class="search-counter-card">
           <div class="counter-header">
             <ion-icon name="time-outline"></ion-icon>
-            <strong>Proceso Oficial de Búsqueda de Propietario</strong>
+            <strong>Reporte Activo</strong>
           </div>
-          <div class="counter-details" *ngIf="(mascota.dias_busqueda || 0) < 30 && mascota.estado !== 'Pendiente de revisión'">
+          <div class="counter-details">
             <div class="counter-stat">
-              <span>Tiempo de búsqueda:</span>
+              <span>Tiempo desde que se reportó:</span>
               <strong>{{ mascota.dias_busqueda || 0 }} días</strong>
             </div>
-            <div class="counter-stat">
-              <span>Días restantes para revisión:</span>
-              <strong>{{ mascota.dias_restantes !== undefined ? mascota.dias_restantes : (30 - (mascota.dias_busqueda || 0)) }} días</strong>
-            </div>
-          </div>
-          <div class="counter-alert" *ngIf="(mascota.dias_busqueda || 0) >= 30 || mascota.estado === 'Pendiente de revisión'">
-            <span>⚠️ El período de búsqueda (30 días) ha finalizado. El caso requiere revisión administrativa para definir su estado.</span>
           </div>
         </div>
 
