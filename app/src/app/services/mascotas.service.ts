@@ -1,0 +1,237 @@
+import { Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { BehaviorSubject, Observable, Observer, of } from 'rxjs';
+import { catchError, tap } from 'rxjs/operators';
+
+export interface Mascota {
+  id: number;
+  nombre: string;
+  especie: string;
+  raza?: string;
+  genero: 'Macho' | 'Hembra';
+  edad: string;
+  peso?: string;
+  vacunado?: string;
+  descripcion: string;
+  ubicacion: string;
+  imagen: string;
+  es_destacado?: boolean;
+  responsable_nombre?: string;
+  responsable_contacto?: string;
+}
+
+export interface Avistamiento {
+  id?: number;
+  usuario_id?: number;
+  nombre_animal: string;
+  especie: string;
+  descripcion: string;
+  ubicacion: string;
+  imagen_evidencia?: string;
+  es_anonimo?: boolean;
+  tipo_reporte?: 'avistamiento' | 'maltrato';
+  fecha_avistamiento?: string;
+  nombre_usuario?: string;
+  estado?: string;
+}
+
+export const ESPECIES_PRINCIPALES = ['Perro', 'Gato', 'Ave', 'Pez'];
+
+@Injectable({
+  providedIn: 'root'
+})
+export class MascotasService {
+  private apiMascotasUrl = 'http://localhost/petmatch/api/mascotas.php';
+  private apiAvistamientosUrl = 'http://localhost/petmatch/api/avistamientos.php';
+  private apiUploadUrl = 'http://localhost/petmatch/api/upload.php';
+
+  private mascotasSubject = new BehaviorSubject<Mascota[]>([]);
+  public mascotas$: Observable<Mascota[]> = this.mascotasSubject.asObservable();
+
+  private avistamientosSubject = new BehaviorSubject<Avistamiento[]>([]);
+  public avistamientos$: Observable<Avistamiento[]> = this.avistamientosSubject.asObservable();
+
+  constructor(private http: HttpClient) {
+    this.cargarMascotas();
+    this.cargarAvistamientos();
+  }
+
+  private loadLocalMascotas(): Mascota[] {
+    const saved = localStorage.getItem('petmatch_mascotas');
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    return [];
+  }
+
+  private saveLocalMascotas(mascotas: Mascota[]) {
+    localStorage.setItem('petmatch_mascotas', JSON.stringify(mascotas));
+    this.mascotasSubject.next(mascotas);
+  }
+
+  // Cargar lista de mascotas DIRECTAMENTE de MySQL / TablePlus
+  public cargarMascotas(especie: string = 'Todos', busqueda: string = '') {
+    let url = `${this.apiMascotasUrl}?especie=${encodeURIComponent(especie)}&q=${encodeURIComponent(busqueda)}`;
+    this.http.get<Mascota[]>(url).pipe(
+      tap((data: any) => {
+        if (Array.isArray(data)) {
+          this.saveLocalMascotas(data);
+        }
+      }),
+      catchError(err => {
+        console.warn('API PHP offline. Filtrando datos locales.', err);
+        let list = this.loadLocalMascotas();
+        if (especie !== 'Todos' && especie !== 'All') {
+          if (especie === 'Otros') {
+            list = list.filter(m => !ESPECIES_PRINCIPALES.includes(m.especie.trim()));
+          } else {
+            list = list.filter(m => m.especie.toLowerCase().includes(especie.toLowerCase()));
+          }
+        }
+        if (busqueda.trim() !== '') {
+          const q = busqueda.toLowerCase();
+          list = list.filter(m => m.nombre.toLowerCase().includes(q) || m.descripcion.toLowerCase().includes(q));
+        }
+        this.mascotasSubject.next(list);
+        return of(list);
+      })
+    ).subscribe();
+  }
+
+  // --- SUBIDA DE IMÁGENES DESDE EL DISPOSITIVO ---
+  public subirImagen(file: File): Observable<{ exito: boolean; url: string; mensaje?: string }> {
+    const formData = new FormData();
+    formData.append('imagen', file, file.name);
+    return this.http.post<{ exito: boolean; url: string; mensaje?: string }>(this.apiUploadUrl, formData).pipe(
+      catchError(err => {
+        console.warn('Error al subir imagen al servidor:', err);
+        // Fallback: convertir a base64 y devolver como data URI
+        return new Observable<{ exito: boolean; url: string; mensaje?: string }>(observer => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            observer.next({ exito: true, url: reader.result as string, mensaje: 'Imagen en base64 (sin servidor)' });
+            observer.complete();
+          };
+          reader.onerror = () => {
+            observer.next({ exito: false, url: '', mensaje: 'Error al leer el archivo' });
+            observer.complete();
+          };
+          reader.readAsDataURL(file);
+        });
+      })
+    );
+  }
+
+  // --- OPERACIONES CRUD ---
+
+  // 1. CREAR MASCOTA (POST)
+  public agregarMascota(mascota: Omit<Mascota, 'id'>): Observable<any> {
+    return this.http.post<any>(this.apiMascotasUrl, mascota).pipe(
+      tap(() => {
+        this.cargarMascotas();
+      }),
+      catchError(err => {
+        console.warn('API offline. Guardando nueva mascota localmente.', err);
+        const current = this.loadLocalMascotas();
+        const nueva: Mascota = {
+          ...mascota,
+          id: Date.now()
+        };
+        const updated = [nueva, ...current];
+        this.saveLocalMascotas(updated);
+        this.mascotasSubject.next(updated); // Emit event
+        return of({ exito: true, mensaje: 'Mascota guardada en modo offline', id: nueva.id });
+      })
+    );
+  }
+
+  // 2. ACTUALIZAR MASCOTA (PUT)
+  public actualizarMascota(id: number, mascota: Partial<Mascota>): Observable<any> {
+    const payload = { ...mascota, id };
+    return this.http.put<any>(this.apiMascotasUrl, payload).pipe(
+      tap(() => this.cargarMascotas()),
+      catchError(err => {
+        console.warn('API offline. Actualizando mascota localmente.', err);
+        const current = this.loadLocalMascotas();
+        const updated = current.map(m => m.id === id ? { ...m, ...mascota } : m);
+        this.saveLocalMascotas(updated);
+        return of({ exito: true, mensaje: 'Mascota modificada localmente' });
+      })
+    );
+  }
+
+  // 3. ELIMINAR MASCOTA (DELETE)
+  public eliminarMascota(id: number): Observable<any> {
+    return this.http.request<any>('delete', this.apiMascotasUrl, { body: { id } }).pipe(
+      tap(() => this.cargarMascotas()),
+      catchError(err => {
+        console.warn('API offline. Eliminando mascota localmente.', err);
+        const current = this.loadLocalMascotas();
+        const updated = current.filter(m => m.id !== id);
+        this.saveLocalMascotas(updated);
+        return of({ exito: true, mensaje: 'Mascota eliminada localmente' });
+      })
+    );
+  }
+
+  // --- REPORTES / AVISTAMIENTOS ---
+  public cargarAvistamientos() {
+    this.http.get<Avistamiento[]>(this.apiAvistamientosUrl).pipe(
+      tap((data: any) => {
+        if (Array.isArray(data)) {
+          this.avistamientosSubject.next(data);
+          localStorage.setItem('petmatch_avistamientos', JSON.stringify(data));
+        }
+      }),
+      catchError(() => {
+        const saved = localStorage.getItem('petmatch_avistamientos');
+        const list = saved ? JSON.parse(saved) : [];
+        this.avistamientosSubject.next(list);
+        return of(list);
+      })
+    ).subscribe();
+  }
+
+  public obtenerAvistamientos(): Observable<Avistamiento[]> {
+    this.cargarAvistamientos();
+    return this.avistamientos$;
+  }
+
+  public crearAvistamiento(avistamiento: Avistamiento): Observable<any> {
+    return this.http.post<any>(this.apiAvistamientosUrl, avistamiento).pipe(
+      tap(() => this.cargarAvistamientos()),
+      catchError(err => {
+        console.warn('API offline. Guardando avistamiento localmente.', err);
+        const saved = localStorage.getItem('petmatch_avistamientos');
+        const list: Avistamiento[] = saved ? JSON.parse(saved) : [];
+        const nuevo = { ...avistamiento, id: Date.now(), fecha_avistamiento: new Date().toISOString().split('T')[0] };
+        list.unshift(nuevo);
+        localStorage.setItem('petmatch_avistamientos', JSON.stringify(list));
+        this.avistamientosSubject.next(list);
+        return of({ exito: true, mensaje: 'Reporte registrado exitosamente' });
+      })
+    );
+  }
+
+  public eliminarAvistamiento(id: number): Observable<any> {
+    return this.http.request<any>('delete', this.apiAvistamientosUrl, { body: { id } }).pipe(
+      tap(() => this.cargarAvistamientos()),
+      catchError(err => {
+        console.warn('API offline. Eliminando avistamiento localmente.', err);
+        const saved = localStorage.getItem('petmatch_avistamientos');
+        if (saved) {
+          const list: Avistamiento[] = JSON.parse(saved);
+          const filtered = list.filter(r => r.id !== id);
+          localStorage.setItem('petmatch_avistamientos', JSON.stringify(filtered));
+          this.avistamientosSubject.next(filtered);
+        }
+        return of({ exito: true, mensaje: 'Reporte eliminado' });
+      })
+    );
+  }
+}
+

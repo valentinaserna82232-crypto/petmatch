@@ -1,0 +1,137 @@
+@import "@ionic/angular/css/core.css";
+@import "@ionic/angular/css/normalize.css";
+@import "@ionic/angular/css/structure.css";
+@import "@ionic/angular/css/typography.css";
+@import "@ionic/angular/css/display.css";
+@import "@ionic/angular/css/padding.css";
+@import "@ionic/angular/css/float-elements.css";
+@import "@ionic/angular/css/text-alignment.css";
+@import "@ionic/angular/css/text-transformation.css";
+@import "@ionic/angular/css/flex-utils.css";
+
+/* Font Import */
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --ion-font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  
+  /* PetMatch Aesthetic Color Palette (From Mockup Image) */
+  --pm-primary: #00C2E8;
+  --pm-primary-gradient: linear-gradient(135deg, #00C2E8 0%, #38D9ED 100%);
+  --pm-primary-light: #E0F7FA;
+  --pm-accent-purple: #7F56D9;
+  --pm-accent-purple-light: #F4F3FF;
+
+  --pm-bg-light: #F4F9FD;
+  --pm-card-bg: #FFFFFF;
+  --pm-text-dark: #1D2939;
+  --pm-text-muted: #667085;
+  --pm-shadow: 0 10px 30px rgba(0, 194, 232, 0.08);
+  --pm-shadow-hover: 0 15px 35px rgba(0, 194, 232, 0.16);
+
+  --ion-color-primary: #00C2E8;
+  --ion-color-primary-rgb: 0, 194, 232;
+  --ion-color-primary-contrast: #ffffff;
+  --ion-color-primary-shade: #00a9cb;
+  --ion-color-primary-tint: #1ac8ea;
+}
+
+body {
+  font-family: var(--ion-font-family);
+  background-color: var(--pm-bg-light);
+  color: var(--pm-text-dark);
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 194, 232, 0.3);
+  border-radius: 99px;
+}
+
+/* Custom UI Components */
+.pm-btn-primary {
+  background: var(--pm-primary-gradient);
+  color: white;
+  border-radius: 50px;
+  font-weight: 700;
+  box-shadow: 0 8px 20px rgba(0, 194, 232, 0.3);
+  transition: all 0.25s ease;
+  border: none;
+  padding: 14px 28px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 1rem;
+}
+
+.pm-btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 25px rgba(0, 194, 232, 0.4);
+}
+
+.pm-btn-primary:active {
+  transform: translateY(0);
+}
+
+.pm-btn-danger {
+  background: linear-gradient(135deg, #F04438 0%, #FDA29B 100%);
+  color: white;
+  border-radius: 50px;
+  font-weight: 700;
+  border: none;
+  padding: 10px 18px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(240, 68, 56, 0.25);
+}
+
+.pm-btn-warning {
+  background: linear-gradient(135deg, #F79009 0%, #FEC84B 100%);
+  color: white;
+  border-radius: 50px;
+  font-weight: 700;
+  border: none;
+  padding: 10px 18px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(247, 144, 9, 0.25);
+}
+
+.pm-card {
+  background: var(--pm-card-bg);
+  border-radius: 24px;
+  box-shadow: var(--pm-shadow);
+  border: 1px solid rgba(224, 247, 254, 0.6);
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.pm-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--pm-shadow-hover);
+}
+
+.pm-badge-admin {
+  background: var(--pm-accent-purple-light);
+  color: var(--pm-accent-purple);
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.pm-badge-user {
+  background: var(--pm-primary-light);
+  color: var(--pm-primary);
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}

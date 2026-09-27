@@ -1,0 +1,406 @@
+import { Component, ElementRef, ViewChild } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { ModalController, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent } from '@ionic/angular';
+import { addIcons } from 'ionicons';
+import { closeCircleOutline, paperPlaneOutline, shieldCheckmarkOutline, warningOutline, cameraOutline, cloudUploadOutline } from 'ionicons/icons';
+import { MascotasService } from '../../services/mascotas.service';
+import { AuthService } from '../../services/auth.service';
+
+@Component({
+  selector: 'app-reporte-modal',
+  standalone: true,
+  imports: [CommonModule, FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent],
+  template: `
+    <ion-header class="ion-no-border">
+      <ion-toolbar style="--background: #FFFFFF;">
+        <ion-title style="font-weight: 800; font-size: 1.1rem;">
+          Reporte / Denuncia Anónima
+        </ion-title>
+        <ion-buttons slot="end">
+          <ion-button (click)="cerrar()">
+            <ion-icon name="close-circle-outline" style="font-size: 1.6rem; color: #667085;"></ion-icon>
+          </ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-header>
+
+    <ion-content class="report-content">
+      <div class="report-box">
+
+        <!-- Selector de Tipo de Reporte -->
+        <div class="type-selector">
+          <button [class.active]="tipoReporte === 'avistamiento'" (click)="tipoReporte = 'avistamiento'">
+            🐾 Avistamiento
+          </button>
+          <button [class.active]="tipoReporte === 'maltrato'" (click)="tipoReporte = 'maltrato'" class="danger-tab">
+            <ion-icon name="warning-outline"></ion-icon> Maltrato Animal
+          </button>
+        </div>
+
+        <!-- Alerta de Denuncia Anónima -->
+        <div class="anonymous-banner" [class.alert-danger]="tipoReporte === 'maltrato'">
+          <ion-icon name="shield-checkmark-outline"></ion-icon>
+          <div>
+            <strong>Reporte 100% Anónimo y Seguro</strong>
+            <p>Puedes enviar la denuncia sin necesidad de iniciar sesión o registrarte.</p>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Identificación / Nombre del Caso *</label>
+          <input type="text" [(ngModel)]="nombre_animal" placeholder="Ej: Perro desnutrido en terraza, Gato atrapado..." class="pm-input" />
+        </div>
+
+        <div class="form-group">
+          <label>Especie *</label>
+          <select [(ngModel)]="especie" (change)="onEspecieChange()" class="pm-input">
+            <option value="Perro">Perro</option>
+            <option value="Gato">Gato</option>
+            <option value="Ave">Ave</option>
+            <option value="Pez">Pez</option>
+            <option value="Otro">Otro (Especificar)</option>
+          </select>
+        </div>
+
+        <!-- Campo Específico si selecciona 'Otro' -->
+        <div *ngIf="esOtroEspecie" class="form-group specify-box">
+          <label>Especificar Tipo de Animal *</label>
+          <input type="text" [(ngModel)]="especieEspecifica" placeholder="Ej: Conejo, Hámster, Tortuga, Caballo..." class="pm-input specify-input" />
+        </div>
+
+        <div class="form-group">
+          <label>Ubicación Exacta *</label>
+          <input type="text" [(ngModel)]="ubicacion" placeholder="Ej: Carrera 15 con Calle 85, Barrio Chapinero..." class="pm-input" />
+        </div>
+
+        <!-- FOTO DE EVIDENCIA -->
+        <div class="form-group">
+          <label class="required-photo-label">
+            <ion-icon name="camera-outline"></ion-icon> Foto de Evidencia *
+          </label>
+
+          <!-- Previsualización -->
+          <div *ngIf="imagenPreview" class="img-preview-box">
+            <img [src]="imagenPreview" alt="Vista previa" class="img-preview" />
+            <button type="button" class="remove-img-btn" (click)="quitarImagen()">✕ Quitar</button>
+          </div>
+
+          <!-- Botón subir desde dispositivo -->
+          <div class="upload-area" (click)="fileInput.click()">
+            <ion-icon name="cloud-upload-outline"></ion-icon>
+            <span>{{ subiendoImagen ? 'Subiendo imagen...' : 'Seleccionar imagen desde el ordenador / dispositivo' }}</span>
+            <span class="upload-hint">JPG, PNG, WEBP o GIF</span>
+          </div>
+          <input #fileInput type="file" accept="image/*" style="display:none"
+                 (change)="onArchivoSeleccionado($event)" />
+
+          <!-- O pegar URL -->
+          <div class="url-separator">— o pega una URL —</div>
+          <input type="text" [(ngModel)]="imagen_evidencia" placeholder="https://..." class="pm-input photo-input"
+                 (ngModelChange)="onUrlChanged($event)" />
+          <span class="photo-hint">Se requiere adjuntar imagen de prueba para validar la denuncia o avistamiento.</span>
+        </div>
+
+        <div class="form-group">
+          <label>Detalles y Descripción de la Situación *</label>
+          <textarea [(ngModel)]="descripcion" rows="4" placeholder="Describe los hechos, condición de salud del animal o señas de peligro..." class="pm-input"></textarea>
+        </div>
+
+        <div class="checkbox-group">
+          <label class="custom-checkbox">
+            <input type="checkbox" [(ngModel)]="esAnonimo" />
+            <span>Enviar de forma anónima (Proteger la identidad del denunciante)</span>
+          </label>
+        </div>
+
+        <button class="pm-btn-primary full-width" [class.danger-btn]="tipoReporte === 'maltrato'" (click)="enviarReporte()">
+          <ion-icon name="paper-plane-outline"></ion-icon>
+          {{ tipoReporte === 'maltrato' ? 'Enviar Denuncia Anónima de Maltrato' : 'Enviar Reporte de Avistamiento' }}
+        </button>
+
+      </div>
+    </ion-content>
+  `,
+  styles: [`
+    .report-content {
+      --background: #F4F9FD;
+    }
+    .report-box {
+      padding: 20px;
+    }
+    .type-selector {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      background: #E0F7FA;
+      padding: 6px;
+      border-radius: 16px;
+      margin-bottom: 16px;
+    }
+    .type-selector button {
+      border: none;
+      background: transparent;
+      padding: 10px;
+      border-radius: 12px;
+      font-weight: 700;
+      color: #00C2E8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    .type-selector button.active {
+      background: #FFFFFF;
+      color: #101828;
+      box-shadow: 0 4px 12px rgba(0, 194, 232, 0.15);
+    }
+    .type-selector button.danger-tab.active {
+      background: #FEF3F2;
+      color: #F04438;
+      box-shadow: 0 4px 12px rgba(240, 68, 56, 0.15);
+    }
+    .anonymous-banner {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      background: #E0F7FA;
+      color: #00838F;
+      padding: 12px;
+      border-radius: 14px;
+      margin-bottom: 16px;
+      font-size: 0.8rem;
+      ion-icon {
+        font-size: 1.5rem;
+      }
+      strong {
+        display: block;
+        font-size: 0.85rem;
+      }
+      p {
+        margin: 2px 0 0 0;
+        opacity: 0.85;
+      }
+
+      &.alert-danger {
+        background: #FEF3F2;
+        color: #B42318;
+      }
+    }
+    .specify-box {
+      background: #E0F7FA;
+      padding: 12px;
+      border-radius: 14px;
+    }
+    .specify-input {
+      border-color: #00C2E8 !important;
+    }
+    .form-group {
+      margin-bottom: 16px;
+    }
+    .form-group label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #344054;
+      margin-bottom: 6px;
+    }
+    .required-photo-label {
+      color: #00C2E8 !important;
+      display: flex !important;
+      align-items: center;
+      gap: 6px;
+    }
+    .photo-input {
+      border-color: #00C2E8 !important;
+    }
+    .photo-hint {
+      font-size: 0.75rem;
+      color: #667085;
+      margin-top: 4px;
+      display: block;
+    }
+    .pm-input {
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 12px;
+      border: 1px solid #D0D5DD;
+      background: #FFFFFF;
+      font-size: 0.95rem;
+      outline: none;
+    }
+    .checkbox-group {
+      margin-bottom: 20px;
+    }
+    .custom-checkbox {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: #344054;
+      cursor: pointer;
+    }
+    .full-width {
+      width: 100%;
+      margin-top: 10px;
+    }
+    .danger-btn {
+      background: linear-gradient(135deg, #F04438 0%, #FDA29B 100%) !important;
+      box-shadow: 0 8px 20px rgba(240, 68, 56, 0.3) !important;
+    }
+    .upload-area {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 2px dashed #00C2E8;
+      border-radius: 14px;
+      padding: 18px 12px;
+      cursor: pointer;
+      background: #F0FAFE;
+      margin: 8px 0 4px;
+      transition: background 0.2s;
+      ion-icon { font-size: 2rem; color: #00C2E8; }
+      span { font-size: 0.85rem; color: #344054; font-weight: 600; text-align: center; }
+      .upload-hint { font-size: 0.75rem; color: #98A2B3; font-weight: 400; }
+      &:hover { background: #DFF6FD; }
+    }
+    .img-preview-box {
+      position: relative;
+      margin-bottom: 10px;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 2px solid #E0F7FA;
+    }
+    .img-preview {
+      width: 100%;
+      height: 160px;
+      object-fit: cover;
+      display: block;
+    }
+    .remove-img-btn {
+      position: absolute;
+      top: 8px; right: 8px;
+      background: rgba(0,0,0,0.55);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    .url-separator {
+      text-align: center;
+      font-size: 0.75rem;
+      color: #98A2B3;
+      margin: 8px 0 4px;
+    }
+  `]
+})
+export class ReporteModalComponent {
+  tipoReporte: 'avistamiento' | 'maltrato' = 'avistamiento';
+  nombre_animal = '';
+  especie = 'Perro';
+  esOtroEspecie = false;
+  especieEspecifica = '';
+  ubicacion = '';
+  imagen_evidencia = 'https://images.unsplash.com/photo-1548767797-d8c844163c4c?auto=format&fit=crop&w=800&q=80';
+  imagenPreview: string | null = 'https://images.unsplash.com/photo-1548767797-d8c844163c4c?auto=format&fit=crop&w=800&q=80';
+  subiendoImagen = false;
+  descripcion = '';
+  esAnonimo = true;
+
+  constructor(
+    private modalCtrl: ModalController,
+    private mascotasService: MascotasService,
+    private authService: AuthService
+  ) {
+    addIcons({ closeCircleOutline, paperPlaneOutline, shieldCheckmarkOutline, warningOutline, cameraOutline, cloudUploadOutline });
+  }
+
+  onArchivoSeleccionado(event: Event) {
+    const input = event.target as HTMLInputElement;
+    if (!input.files || input.files.length === 0) return;
+    const file = input.files[0];
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      this.imagenPreview = e.target?.result as string;
+      this.imagen_evidencia = this.imagenPreview;
+    };
+    reader.readAsDataURL(file);
+
+    this.subiendoImagen = true;
+    this.mascotasService.subirImagen(file).subscribe({
+      next: (res) => {
+        this.subiendoImagen = false;
+        if (res.exito && res.url) {
+          this.imagen_evidencia = res.url;
+          this.imagenPreview = res.url;
+        }
+      },
+      error: () => {
+        this.subiendoImagen = false;
+      }
+    });
+  }
+
+  onUrlChanged(url: string) {
+    if (url && url.startsWith('http')) {
+      this.imagenPreview = url;
+    }
+  }
+
+  quitarImagen() {
+    this.imagenPreview = null;
+    this.imagen_evidencia = '';
+  }
+
+  onEspecieChange() {
+    this.esOtroEspecie = this.especie === 'Otro';
+  }
+
+  cerrar() {
+    this.modalCtrl.dismiss();
+  }
+
+  enviarReporte() {
+    if (!this.nombre_animal.trim() || !this.ubicacion.trim() || !this.descripcion.trim() || !this.imagen_evidencia.trim()) {
+      alert('Por favor completa todos los campos, incluyendo la foto de evidencia.');
+      return;
+    }
+
+    let especieFinal = this.especie;
+    if (this.especie === 'Otro') {
+      if (!this.especieEspecifica.trim()) {
+        alert('Por favor especifica qué tipo de animal es.');
+        return;
+      }
+      especieFinal = this.especieEspecifica.trim();
+    }
+
+    const reportante = this.esAnonimo 
+      ? 'Anónimo (Denuncia Protegida)' 
+      : (this.authService.usuarioActual?.nombre || 'Usuario Registrado');
+
+    const tituloCompleto = this.tipoReporte === 'maltrato' 
+      ? `[DENUNCIA MALTRATO] ${this.nombre_animal}` 
+      : `[AVISTAMIENTO] ${this.nombre_animal}`;
+
+    this.mascotasService.crearAvistamiento({
+      nombre_animal: tituloCompleto,
+      especie: especieFinal,
+      ubicacion: this.ubicacion,
+      descripcion: this.descripcion,
+      imagen_evidencia: this.imagen_evidencia,
+      nombre_usuario: reportante
+    }).subscribe(() => {
+      alert(`¡Reporte registrado con éxito de forma ANÓNIMA! Se ha guardado en TablePlus / MySQL.`);
+      this.modalCtrl.dismiss();
+    });
+  }
+}

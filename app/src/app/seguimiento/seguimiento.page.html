@@ -1,0 +1,140 @@
+<ion-header class="ion-no-border">
+  <ion-toolbar style="--background: #E6F8FC;">
+    <ion-title style="font-weight: 800; color: #101828;">Adopciones</ion-title>
+  </ion-toolbar>
+  
+  <ion-toolbar *ngIf="authService.estaAutenticado && authService.esAdmin" style="--background: #E6F8FC; padding: 0 16px;">
+    <ion-segment [value]="vistaActual" (ionChange)="cambiarVista($event)" mode="ios">
+      <ion-segment-button value="mis-adopciones">
+        <ion-label>Mis Adopciones</ion-label>
+      </ion-segment-button>
+      <ion-segment-button value="admin-solicitudes">
+        <ion-label>Admin (Solicitudes)</ion-label>
+      </ion-segment-button>
+    </ion-segment>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="seguimiento-content">
+  <div class="seguimiento-wrapper">
+    
+    <div *ngIf="!authService.estaAutenticado" class="no-session-card">
+      <h2>Inicia sesión</h2>
+      <p>Debes iniciar sesión para ver tus adopciones y seguimientos.</p>
+    </div>
+
+    <!-- VISTA USUARIO: MIS ADOPCIONES Y SOLICITUDES -->
+    <ng-container *ngIf="authService.estaAutenticado && vistaActual === 'mis-adopciones'">
+      <div *ngIf="adopciones.length === 0" class="no-data-card">
+        <h2>No tienes solicitudes activas</h2>
+        <p>Cuando solicites adoptar una mascota, podrás ver su estado aquí.</p>
+      </div>
+
+      <div class="adopciones-list" *ngIf="adopciones.length > 0">
+        <div *ngFor="let adopcion of adopciones" class="adopcion-card">
+          
+          <div class="card-header">
+            <img [src]="adopcion.mascota.imagen" class="pet-img" alt="Mascota">
+            <div class="header-info">
+              <h3 class="pet-name">{{ adopcion.mascota.nombre }}</h3>
+              <p class="adopt-date">Solicitud: {{ adopcion.fecha_solicitud | date:'dd/MM/yyyy' }}</p>
+              <ion-badge [color]="getColorEstado(adopcion.estado_general)">
+                {{ adopcion.estado_general }}
+              </ion-badge>
+            </div>
+          </div>
+
+          <!-- ESTADO PENDIENTE -->
+          <div class="status-alert warning-alert" *ngIf="adopcion.estado_general === 'Pendiente de revisión' || adopcion.estado_general === 'En revisión'">
+            <ion-icon name="time-outline"></ion-icon>
+            <div>
+              <strong>En revisión</strong>
+              <p>Tu solicitud fue enviada y está siendo analizada por un administrador.</p>
+            </div>
+          </div>
+
+          <!-- ESTADO RECHAZADA -->
+          <div class="status-alert danger-alert" *ngIf="adopcion.estado_general === 'Rechazada'">
+            <ion-icon name="close-circle-outline"></ion-icon>
+            <div>
+              <strong>Solicitud Rechazada</strong>
+              <p>{{ adopcion.motivo_rechazo || 'No cumples con todos los requisitos en este momento.' }}</p>
+            </div>
+          </div>
+
+          <!-- ESTADO APROBADA (SEGUIMIENTO ACTIVO) -->
+          <div class="progress-section" *ngIf="adopcion.estado_general === 'Aprobada' || adopcion.estado_general === 'Seguimiento finalizado'">
+            <h4>Progreso de Seguimiento (90 días)</h4>
+            <div class="progress-bar-container">
+              <div class="progress-bar" [style.width]="calcularProgreso(adopcion) + '%'"></div>
+            </div>
+            
+            <div class="milestones">
+              <div class="milestone" *ngFor="let s of adopcion.seguimientos" 
+                   [class.completed]="s.estado === 'Completado'">
+                <ion-icon [name]="s.estado === 'Completado' ? 'checkmark-circle-outline' : 'ellipse-outline'"></ion-icon>
+                <span>Día {{ s.tipo }}</span>
+              </div>
+            </div>
+
+            <div class="action-section">
+              <ng-container *ngIf="adopcion.estado_general !== 'Seguimiento finalizado'">
+                <div *ngIf="obtenerProximoSeguimiento(adopcion) as proximo">
+                  <div class="next-alert">
+                    <ion-icon name="calendar-outline"></ion-icon>
+                    <span>Próximo seguimiento: <strong>{{ proximo.fecha_programada | date:'dd/MM/yyyy' }}</strong></span>
+                  </div>
+                  <button class="pm-btn-primary full-btn" (click)="abrirFormulario(adopcion, proximo)">
+                    Llenar Formulario Día {{ proximo.tipo }}
+                  </button>
+                </div>
+              </ng-container>
+
+              <ng-container *ngIf="adopcion.estado_general === 'Seguimiento finalizado'">
+                <div class="finished-alert">
+                  <ion-icon name="checkmark-circle-outline"></ion-icon>
+                  <span>Seguimiento formal completado exitosamente.</span>
+                </div>
+                <button class="pm-btn-outline full-btn" (click)="reportarProblemaPosterior(adopcion)">
+                  <ion-icon name="alert-circle-outline"></ion-icon> Reportar un problema
+                </button>
+              </ng-container>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </ng-container>
+
+    <!-- VISTA ADMIN: REVISIÓN DE SOLICITUDES -->
+    <ng-container *ngIf="authService.estaAutenticado && authService.esAdmin && vistaActual === 'admin-solicitudes'">
+      <div *ngIf="todasLasSolicitudes.length === 0" class="no-data-card">
+        <h2>No hay solicitudes en el sistema</h2>
+      </div>
+
+      <div class="adopciones-list" *ngIf="todasLasSolicitudes.length > 0">
+        <div *ngFor="let solicitud of todasLasSolicitudes" class="adopcion-card">
+          <div class="card-header">
+            <img [src]="solicitud.mascota.imagen" class="pet-img" alt="Mascota">
+            <div class="header-info">
+              <h3 class="pet-name">{{ solicitud.mascota.nombre }}</h3>
+              <p class="adopt-date">De: {{ solicitud.formulario?.nombres || 'Usuario' }}</p>
+              <ion-badge [color]="getColorEstado(solicitud.estado_general)">
+                {{ solicitud.estado_general }}
+              </ion-badge>
+            </div>
+          </div>
+
+          <button class="pm-btn-outline full-btn mt-2" *ngIf="solicitud.estado_general === 'Pendiente de revisión'" (click)="revisarSolicitudAdmin(solicitud)">
+            Revisar Solicitud
+          </button>
+          <button class="pm-btn-outline full-btn mt-2" *ngIf="solicitud.estado_general !== 'Pendiente de revisión'" (click)="revisarSolicitudAdmin(solicitud)">
+            Ver Detalles de Solicitud
+          </button>
+
+        </div>
+      </div>
+    </ng-container>
+
+  </div>
+</ion-content>

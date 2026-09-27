@@ -1,0 +1,87 @@
+<ion-header class="ion-no-border">
+  <ion-toolbar style="--background: #E6F8FC; color: #101828;">
+    <ion-title style="font-weight: 800; font-size: 1.3rem;">Mi Perfil PetMatch</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="perfil-content">
+  <div class="perfil-wrapper">
+    
+    <!-- TARJETA DE PERFIL (SI ESTÁ LOGUEADO) -->
+    <ng-container *ngIf="authService.estaAutenticado; else noUser">
+      <div class="profile-card">
+        <div class="avatar-wrapper">
+          <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80" alt="Avatar" />
+          <span class="role-badge" [class.admin]="authService.esAdmin">
+            {{ authService.esAdmin ? '🛡️ Administrador' : '👤 Usuario General' }}
+          </span>
+        </div>
+
+        <h2 class="user-name">{{ authService.usuarioActual?.nombre }} {{ authService.usuarioActual?.apellido }}</h2>
+        <p class="user-email">{{ authService.usuarioActual?.correo }}</p>
+
+        <div class="user-details-list">
+          <p *ngIf="authService.usuarioActual?.telefono">
+            <ion-icon name="call-outline"></ion-icon> <strong>Teléfono:</strong> {{ authService.usuarioActual.telefono }}
+          </p>
+          <p *ngIf="authService.usuarioActual?.ciudad">
+            <ion-icon name="location-outline"></ion-icon> <strong>Ciudad:</strong> {{ authService.usuarioActual.ciudad }}
+          </p>
+        </div>
+
+        <button class="pm-btn-danger logout-btn" (click)="cerrarSesion()">
+          <ion-icon name="log-out-outline"></ion-icon>
+          Cerrar Sesión Activa
+        </button>
+      </div>
+    </ng-container>
+
+    <!-- TARJETA SIN SESIÓN -->
+    <ng-template #noUser>
+      <div class="no-session-card">
+        <ion-icon name="person-circle-sharp" class="big-icon"></ion-icon>
+        <h2>No has iniciado sesión</h2>
+        <p>Inicia sesión o regístrate para publicar mascotas, solicitar adopciones y gestionar tu cuenta.</p>
+        <button class="pm-btn-primary full-btn" (click)="abrirLogin()">
+          <ion-icon name="log-in-outline"></ion-icon>
+          Iniciar Sesión / Registrarse
+        </button>
+      </div>
+    </ng-template>
+
+    <!-- Configuración e Información -->
+    <div class="settings-card" *ngIf="authService.estaAutenticado">
+      <h3>Acciones de Cuenta</h3>
+
+      <div class="setting-item" (click)="cerrarSesion()">
+        <div class="setting-info">
+          <ion-icon name="log-out-outline" class="icon-danger"></ion-icon>
+          <div>
+            <strong>Cerrar Sesión</strong>
+            <p>Finalizar sesión actual en este dispositivo</p>
+          </div>
+        </div>
+        <ion-icon name="chevron-forward-outline"></ion-icon>
+      </div>
+    </div>
+
+    <!-- Permisos según Rol -->
+    <div class="permissions-card" [class.admin]="authService.esAdmin">
+      <h3>
+        <ion-icon [name]="authService.esAdmin ? 'key-sharp' : 'person-circle-sharp'"></ion-icon>
+        Permisos de tu Rol Actual ({{ authService.esAdmin ? 'Administrador' : (authService.estaAutenticado ? 'Usuario' : 'Visitante') }})
+      </h3>
+      <ul>
+        <li>✅ Consultar y buscar mascotas disponibles en adopción.</li>
+        <li>✅ Ver ficha de detalles, vacunas y contacto de cuidadores.</li>
+        <li>✅ Reportar avistamientos o maltrato animal de forma anónima.</li>
+        <li *ngIf="authService.estaAutenticado">✅ Publicar nuevas mascotas para adopción.</li>
+        <li *ngIf="authService.esAdmin">🌟 <strong>[CRUD ADMIN]</strong> Modificar cualquier registro de mascota o reporte.</li>
+        <li *ngIf="authService.esAdmin">🌟 <strong>[CRUD ADMIN]</strong> Eliminar registros de mascotas de la base de datos.</li>
+        <li *ngIf="authService.esAdmin">🌟 <strong>[CRUD ADMIN]</strong> Gestión y aprobación de cuentas Administradoras.</li>
+        <li *ngIf="!authService.esAdmin" class="disabled">❌ Modificar o eliminar publicaciones de otros usuarios (Restringido a Admin).</li>
+      </ul>
+    </div>
+
+  </div>
+</ion-content>

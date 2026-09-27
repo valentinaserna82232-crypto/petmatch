@@ -1,0 +1,57 @@
+<ion-header class="ion-no-border">
+  <ion-toolbar style="--background: #E6F8FC;">
+    <ion-title style="font-weight: 800; color: #101828;">Reportes de Avistamientos</ion-title>
+    <ion-buttons slot="end">
+      <ion-button (click)="nuevoReporte()">
+        <ion-icon name="add-circle-outline" style="font-size: 1.6rem; color: #00C2E8;"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="reportes-content">
+  <div class="reportes-wrapper">
+
+    <div class="banner-box">
+      <h2>Mascotas Extraviadas o Vistas</h2>
+      <p>Reporta animales en peligro o consulta las alertas generadas por la comunidad.</p>
+      <button class="pm-btn-primary mt-2" (click)="nuevoReporte()">
+        <ion-icon name="alert-circle-outline"></ion-icon>
+        Crear Nuevo Reporte
+      </button>
+    </div>
+
+    <div class="section-title">
+      <h3>Reportes Recientes ({{ reportes.length }})</h3>
+    </div>
+
+    <div class="reportes-list">
+      <div *ngFor="let r of reportes" class="reporte-card">
+        <div class="card-header">
+          <div>
+            <span class="especie-badge">{{ r.especie || 'Mascota' }}</span>
+            <h4 class="animal-title">{{ r.nombre_animal }}</h4>
+          </div>
+          <span class="status-badge">{{ r.estado || 'Pendiente' }}</span>
+        </div>
+
+        <div class="location-row">
+          <ion-icon name="location-outline"></ion-icon>
+          <span>{{ r.ubicacion }}</span>
+        </div>
+
+        <p class="description">{{ r.descripcion }}</p>
+
+        <div class="card-footer">
+          <span class="user-tag">Reportado por: {{ r.nombre_usuario || 'Comunidad PetMatch' }}</span>
+          
+          <!-- Admin Delete Button for Sightings -->
+          <button *ngIf="authService.esAdmin" class="delete-btn" (click)="eliminarReporte(r.id)" title="Eliminar reporte">
+            <ion-icon name="trash-outline"></ion-icon> Eliminar (Admin)
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</ion-content>

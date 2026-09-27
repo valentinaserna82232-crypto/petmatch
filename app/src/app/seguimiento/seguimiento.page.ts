@@ -1,0 +1,127 @@
+import { Component, OnInit } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { IonHeader, IonToolbar, IonTitle, IonContent, IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonButton, IonIcon, IonBadge, ModalController, IonSegment, IonSegmentButton, IonLabel } from '@ionic/angular';
+import { SeguimientoService, Adopcion, Seguimiento } from '../services/seguimiento.service';
+import { AuthService } from '../services/auth.service';
+import { addIcons } from 'ionicons';
+import { calendarOutline, checkmarkCircleOutline, ellipseOutline, alertCircleOutline, timeOutline, closeCircleOutline } from 'ionicons/icons';
+import { SeguimientoModalComponent } from '../components/seguimiento-modal/seguimiento-modal.component';
+import { AdminSolicitudModalComponent } from '../components/solicitud-admin-modal/solicitud-admin-modal.component';
+
+@Component({
+  selector: 'app-seguimiento',
+  templateUrl: './seguimiento.page.html',
+  styleUrls: ['./seguimiento.page.scss'],
+  standalone: true,
+  imports: [CommonModule, FormsModule, IonHeader, IonToolbar, IonTitle, IonContent, IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonButton, IonIcon, IonBadge, IonSegment, IonSegmentButton, IonLabel]
+})
+export class SeguimientoPage implements OnInit {
+  adopciones: Adopcion[] = [];
+  todasLasSolicitudes: Adopcion[] = [];
+  vistaActual: 'mis-adopciones' | 'admin-solicitudes' = 'mis-adopciones';
+
+  constructor(
+    private seguimientoService: SeguimientoService,
+    public authService: AuthService,
+    private modalCtrl: ModalController
+  ) {
+    addIcons({ calendarOutline, checkmarkCircleOutline, ellipseOutline, alertCircleOutline, timeOutline, closeCircleOutline });
+  }
+
+  ngOnInit() {
+    this.cargarDatos();
+  }
+
+  ionViewWillEnter() {
+    this.cargarDatos();
+  }
+
+  cargarDatos() {
+    if (this.authService.usuarioActual) {
+      this.seguimientoService.obtenerAdopcionesDeUsuario(this.authService.usuarioActual.id).subscribe(data => {
+        // Ordenar: primero pendientes, luego aprobadas (seguimiento), luego finalizadas/rechazadas
+        this.adopciones = data.sort((a, b) => b.id - a.id);
+      });
+
+      if (this.authService.esAdmin) {
+        this.seguimientoService.obtenerTodasLasAdopciones().subscribe(data => {
+           this.todasLasSolicitudes = data.sort((a, b) => b.id - a.id);
+        });
+      }
+    } else {
+      this.adopciones = [];
+      this.todasLasSolicitudes = [];
+    }
+  }
+
+  cambiarVista(event: any) {
+    this.vistaActual = event.detail.value;
+  }
+
+  calcularProgreso(adopcion: Adopcion): number {
+    if (!adopcion.seguimientos || adopcion.seguimientos.length === 0) return 0;
+    const completados = adopcion.seguimientos.filter(s => s.estado === 'Completado').length;
+    return (completados / 4) * 100;
+  }
+
+  obtenerProximoSeguimiento(adopcion: Adopcion): Seguimiento | undefined {
+    return adopcion.seguimientos?.find(s => s.estado === 'Pendiente');
+  }
+
+  async abrirFormulario(adopcion: Adopcion, seguimiento: Seguimiento) {
+    const modal = await this.modalCtrl.create({
+      component: SeguimientoModalComponent,
+      componentProps: { adopcion, seguimiento }
+    });
+    
+    modal.onDidDismiss().then((result) => {
+      if (result.data) {
+        this.seguimientoService.guardarReporteSeguimiento(adopcion.id, seguimiento.id, result.data);
+        this.cargarDatos();
+      }
+    });
+    
+    await modal.present();
+  }
+
+  async reportarProblemaPosterior(adopcion: Adopcion) {
+    const seguimientoMock: Seguimiento = {
+      id: Date.now(),
+      adopcion_id: adopcion.id,
+      tipo: 90,
+      fecha_programada: new Date().toISOString().split('T')[0],
+      estado: 'Pendiente'
+    };
+    
+    const modal = await this.modalCtrl.create({
+      component: SeguimientoModalComponent,
+      componentProps: { adopcion, seguimiento: seguimientoMock, esReportePosterior: true }
+    });
+    
+    await modal.present();
+  }
+
+  async revisarSolicitudAdmin(adopcion: Adopcion) {
+    const modal = await this.modalCtrl.create({
+      component: AdminSolicitudModalComponent,
+      componentProps: { adopcion }
+    });
+    
+    modal.onDidDismiss().then(() => {
+      this.cargarDatos();
+    });
+    
+    await modal.present();
+  }
+
+  getColorEstado(estado: string): string {
+    switch (estado) {
+      case 'Pendiente de revisión': return 'warning';
+      case 'Aprobada': return 'primary';
+      case 'Rechazada': return 'danger';
+      case 'Seguimiento finalizado': return 'success';
+      default: return 'medium';
+    }
+  }
+}

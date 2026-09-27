@@ -1,0 +1,367 @@
+import { Component, Input, OnInit, ElementRef, ViewChild } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { ModalController, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent } from '@ionic/angular';
+import { addIcons } from 'ionicons';
+import { closeCircleOutline, saveOutline, trashOutline, cloudUploadOutline, imageOutline } from 'ionicons/icons';
+import { Mascota, MascotasService } from '../../services/mascotas.service';
+import { AuthService } from '../../services/auth.service';
+
+@Component({
+  selector: 'app-admin-crud-modal',
+  standalone: true,
+  imports: [CommonModule, FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent],
+  template: `
+    <ion-header class="ion-no-border">
+      <ion-toolbar style="--background: #FFFFFF; color: #1D2939;">
+        <ion-title style="font-weight: 800; font-size: 1.2rem;">
+          {{ mascotaExistente ? 'Modificar Mascota (CRUD)' : 'Registrar Mascota' }}
+        </ion-title>
+        <ion-buttons slot="end">
+          <ion-button (click)="cerrar()">
+            <ion-icon name="close-circle-outline" style="font-size: 1.6rem; color: #667085;"></ion-icon>
+          </ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-header>
+
+    <ion-content class="form-content">
+      <div class="form-container">
+        
+        <div class="form-group">
+          <label>Nombre de la Mascota *</label>
+          <input type="text" [(ngModel)]="form.nombre" placeholder="Ej: Buddy, Max, Luna..." class="pm-input" />
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Especie *</label>
+            <select [(ngModel)]="form.especie" (change)="onEspecieChange()" class="pm-input">
+              <option value="Perro">Perro</option>
+              <option value="Gato">Gato</option>
+              <option value="Ave">Ave</option>
+              <option value="Pez">Pez</option>
+              <option value="Otro">Otro (Especificar)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Género *</label>
+            <select [(ngModel)]="form.genero" class="pm-input">
+              <option value="Macho">Macho</option>
+              <option value="Hembra">Hembra</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Campo Específico si selecciona 'Otro' -->
+        <div *ngIf="esOtroEspecie" class="form-group specify-box">
+          <label>Especificar Tipo de Animal *</label>
+          <input type="text" [(ngModel)]="especieEspecifica" placeholder="Ej: Conejo, Hámster, Tortuga, Caballo..." class="pm-input specify-input" />
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Edad</label>
+            <input type="text" [(ngModel)]="form.edad" placeholder="Ej: 2 años, 6 meses" class="pm-input" />
+          </div>
+          <div class="form-group">
+            <label>Peso</label>
+            <input type="text" [(ngModel)]="form.peso" placeholder="Ej: 4Kg, 150g" class="pm-input" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Raza o Detalles Cortos</label>
+          <input type="text" [(ngModel)]="form.raza" placeholder="Ej: Mestizo, Cavapoo, Criollo..." class="pm-input" />
+        </div>
+
+        <div class="form-group">
+          <label>Estado de Vacunación</label>
+          <input type="text" [(ngModel)]="form.vacunado" placeholder="Ej: Vacunación completa, En proceso" class="pm-input" />
+        </div>
+
+        <div class="form-group">
+          <label>Ubicación / Ciudad</label>
+          <input type="text" [(ngModel)]="form.ubicacion" placeholder="Ej: Rionegro, Medellín, Bogotá..." class="pm-input" />
+        </div>
+
+        <!-- IMAGEN: subir desde dispositivo o pegar URL -->
+        <div class="form-group">
+          <label>Imagen de la Mascota *</label>
+
+          <!-- Previsualización -->
+          <div *ngIf="imagenPreview" class="img-preview-box">
+            <img [src]="imagenPreview" alt="Vista previa" class="img-preview" />
+            <button type="button" class="remove-img-btn" (click)="quitarImagen()">✕ Quitar</button>
+          </div>
+
+          <!-- Botón subir desde dispositivo -->
+          <div class="upload-area" (click)="fileInput.click()">
+            <ion-icon name="cloud-upload-outline"></ion-icon>
+            <span>{{ subiendoImagen ? 'Subiendo imagen...' : 'Seleccionar imagen desde el ordenador / dispositivo' }}</span>
+            <span class="upload-hint">JPG, PNG, WEBP o GIF</span>
+          </div>
+          <input #fileInput type="file" accept="image/*" style="display:none"
+                 (change)="onArchivoSeleccionado($event)" />
+
+          <!-- O pegar URL manualmente -->
+          <div class="url-separator">— o ingresa una URL —</div>
+          <input type="text" [(ngModel)]="form.imagen" placeholder="https://..." class="pm-input"
+                 (ngModelChange)="onUrlChanged($event)" />
+        </div>
+
+        <div class="form-group">
+          <label>Descripción de la Mascota *</label>
+          <textarea [(ngModel)]="form.descripcion" rows="4" placeholder="Describe la personalidad, estado de salud y condiciones del animal..." class="pm-input"></textarea>
+        </div>
+
+        <div class="form-group">
+          <label>Cuidador o Fundación Responsable</label>
+          <input type="text" [(ngModel)]="form.responsable_nombre" placeholder="Nombre de contacto o fundación" class="pm-input" />
+        </div>
+
+        <div class="form-actions">
+          <button class="pm-btn-primary full-btn" (click)="guardar()">
+            <ion-icon name="save-outline"></ion-icon>
+            {{ mascotaExistente ? 'Guardar Cambios (Update)' : 'Publicar Mascota' }}
+          </button>
+          
+          <button *ngIf="mascotaExistente" class="pm-btn-danger full-btn mt-2" (click)="eliminar()">
+            <ion-icon name="trash-outline"></ion-icon>
+            Eliminar Registro (Delete)
+          </button>
+        </div>
+
+      </div>
+    </ion-content>
+  `,
+  styles: [`
+    .form-content {
+      --background: #F4F9FD;
+    }
+    .form-container {
+      padding: 20px;
+    }
+    .form-group {
+      margin-bottom: 16px;
+    }
+    .form-group label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #344054;
+      margin-bottom: 6px;
+    }
+    .specify-box {
+      background: #E0F7FA;
+      padding: 12px;
+      border-radius: 14px;
+    }
+    .specify-input {
+      border-color: #00C2E8 !important;
+    }
+    .pm-input {
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 12px;
+      border: 1px solid #D0D5DD;
+      background: #FFFFFF;
+      font-size: 0.95rem;
+      color: #101828;
+      outline: none;
+    }
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .form-actions {
+      margin-top: 24px;
+    }
+    .full-btn {
+      width: 100%;
+    }
+    .mt-2 {
+      margin-top: 12px;
+    }
+    .upload-area {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 2px dashed #00C2E8;
+      border-radius: 14px;
+      padding: 18px 12px;
+      cursor: pointer;
+      background: #F0FAFE;
+      margin: 8px 0 4px;
+      transition: background 0.2s;
+      ion-icon { font-size: 2rem; color: #00C2E8; }
+      span { font-size: 0.85rem; color: #344054; font-weight: 600; text-align: center; }
+      .upload-hint { font-size: 0.75rem; color: #98A2B3; font-weight: 400; }
+      &:hover { background: #DFF6FD; }
+    }
+    .img-preview-box {
+      position: relative;
+      margin-bottom: 10px;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 2px solid #E0F7FA;
+    }
+    .img-preview {
+      width: 100%;
+      height: 160px;
+      object-fit: cover;
+      display: block;
+    }
+    .remove-img-btn {
+      position: absolute;
+      top: 8px; right: 8px;
+      background: rgba(0,0,0,0.55);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    .url-separator {
+      text-align: center;
+      font-size: 0.75rem;
+      color: #98A2B3;
+      margin: 8px 0 4px;
+    }
+  `]
+})
+export class AdminCrudModalComponent implements OnInit {
+  @Input() mascotaExistente?: Mascota;
+  @ViewChild('fileInput') fileInputRef!: ElementRef<HTMLInputElement>;
+
+  esOtroEspecie = false;
+  especieEspecifica = '';
+  imagenPreview: string | null = null;
+  subiendoImagen = false;
+
+  form: any = {
+    nombre: '',
+    especie: 'Perro',
+    raza: '',
+    genero: 'Macho',
+    edad: '1 año',
+    peso: '4Kg',
+    vacunado: 'Al día',
+    descripcion: '',
+    ubicacion: 'A 2km de distancia',
+    imagen: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=800&q=80',
+    responsable_nombre: 'Fundación PetMatch'
+  };
+
+  constructor(
+    private modalCtrl: ModalController,
+    private mascotasService: MascotasService
+  ) {
+    addIcons({ closeCircleOutline, saveOutline, trashOutline, cloudUploadOutline, imageOutline });
+  }
+
+  ngOnInit() {
+    if (this.mascotaExistente) {
+      this.form = { ...this.mascotaExistente };
+      if (['Perro', 'Gato', 'Ave', 'Pez', 'Dog', 'Cat', 'Bird', 'Fish'].includes(this.form.especie)) {
+        this.esOtroEspecie = false;
+      } else {
+        this.esOtroEspecie = true;
+        this.especieEspecifica = this.form.especie;
+        this.form.especie = 'Otro';
+      }
+    }
+  }
+
+  onEspecieChange() {
+    this.esOtroEspecie = this.form.especie === 'Otro';
+  }
+
+  cerrar() {
+    this.modalCtrl.dismiss();
+  }
+
+  onArchivoSeleccionado(event: Event) {
+    const input = event.target as HTMLInputElement;
+    if (!input.files || input.files.length === 0) return;
+    const file = input.files[0];
+
+    // Previsualizar localmente de inmediato
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      this.imagenPreview = e.target?.result as string;
+      this.form.imagen = this.imagenPreview; // usar base64 como fallback inmediato
+    };
+    reader.readAsDataURL(file);
+
+    // Subir al servidor en paralelo
+    this.subiendoImagen = true;
+    this.mascotasService.subirImagen(file).subscribe(res => {
+      this.subiendoImagen = false;
+      if (res.exito && res.url) {
+        this.form.imagen = res.url;
+        this.imagenPreview = res.url;
+      }
+    });
+  }
+
+  onUrlChanged(url: string) {
+    if (url && url.startsWith('http')) {
+      this.imagenPreview = url;
+    }
+  }
+
+  quitarImagen() {
+    this.imagenPreview = null;
+    this.form.imagen = '';
+  }
+
+  guardar() {
+    if (!this.form.nombre.trim()) {
+      alert('Por favor escribe el nombre de la mascota');
+      return;
+    }
+
+    let especieFinal = this.form.especie;
+    if (this.form.especie === 'Otro') {
+      if (!this.especieEspecifica.trim()) {
+        alert('Por favor especifica qué tipo de animal es.');
+        return;
+      }
+      especieFinal = this.especieEspecifica.trim();
+    }
+
+    const payload = {
+      ...this.form,
+      especie: especieFinal
+    };
+
+    if (this.mascotaExistente && this.mascotaExistente.id) {
+      this.mascotasService.actualizarMascota(this.mascotaExistente.id, payload).subscribe(() => {
+        alert('Mascota modificada con éxito');
+        this.modalCtrl.dismiss({ reload: true });
+      });
+    } else {
+      this.mascotasService.agregarMascota(payload).subscribe(() => {
+        alert('Mascota registrada con éxito en TablePlus / MySQL');
+        this.modalCtrl.dismiss({ reload: true });
+      });
+    }
+  }
+
+  eliminar() {
+    if (this.mascotaExistente && this.mascotaExistente.id) {
+      if (confirm(`¿Estás seguro de eliminar a ${this.mascotaExistente.nombre}? esta acción no se puede deshacer.`)) {
+        this.mascotasService.eliminarMascota(this.mascotaExistente.id).subscribe(() => {
+          alert('Mascota eliminada');
+          this.modalCtrl.dismiss({ reload: true });
+        });
+      }
+    }
+  }
+}

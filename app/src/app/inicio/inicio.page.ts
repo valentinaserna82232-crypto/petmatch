@@ -1,0 +1,269 @@
+import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import { 
+  ModalController,
+  IonHeader,
+  IonToolbar,
+  IonContent,
+  IonIcon
+} from '@ionic/angular';
+import { addIcons } from 'ionicons';
+import { 
+  searchOutline, 
+  pawOutline, 
+  paw, 
+  sparklesOutline, 
+  paperPlaneOutline, 
+  fishOutline, 
+  addCircleOutline, 
+  locationSharp, 
+  heartOutline, 
+  arrowUpOutline, 
+  createOutline, 
+  trashOutline, 
+  warningOutline, 
+  shieldCheckmarkSharp, 
+  personSharp,
+  logInOutline,
+  peopleOutline,
+  logOutOutline
+} from 'ionicons/icons';
+
+import { MascotasService, Mascota, ESPECIES_PRINCIPALES } from '../services/mascotas.service';
+import { AuthService, Usuario } from '../services/auth.service';
+import { SeguimientoService } from '../services/seguimiento.service';
+import { MascotaModalComponent } from '../components/mascota-modal/mascota-modal.component';
+import { AdminCrudModalComponent } from '../components/admin-crud-modal/admin-crud-modal.component';
+import { AuthModalComponent } from '../components/auth-modal/auth-modal.component';
+import { ReporteModalComponent } from '../components/reporte-modal/reporte-modal.component';
+import { AdminUsersModalComponent } from '../components/admin-users-modal/admin-users-modal.component';
+
+@Component({
+  selector: 'app-inicio',
+  templateUrl: './inicio.page.html',
+  styleUrls: ['./inicio.page.scss'],
+  standalone: true,
+  imports: [
+    CommonModule, 
+    FormsModule, 
+    IonHeader, 
+    IonToolbar, 
+    IonContent, 
+    IonIcon
+  ]
+})
+export class InicioPage implements OnInit {
+  usuarioActual: Usuario | null = null;
+  mascotas: Mascota[] = [];
+  categoriaSeleccionada = 'All';
+  otraEspecieSeleccionada = '';
+  otrosAbierto = false;
+  busqueda = '';
+  busquedaAbierta = false;
+  especiesOtras = ['Conejo', 'Hámster', 'Tortuga', 'Caballo', 'Cerdo', 'Erizo'];
+
+  categorias = [
+    { id: 'All', nombre: 'Todas', icono: 'paw' },
+    { id: 'Perro', nombre: 'Perros', icono: 'paw-outline' },
+    { id: 'Gato', nombre: 'Gatos', icono: 'sparkles-outline' },
+    { id: 'Ave', nombre: 'Aves', icono: 'paper-plane-outline' },
+    { id: 'Pez', nombre: 'Peces', icono: 'fish-outline' }
+  ];
+
+  constructor(
+    private mascotasService: MascotasService,
+    public authService: AuthService,
+    private seguimientoService: SeguimientoService,
+    private modalCtrl: ModalController,
+    private router: Router,
+    private cdr: ChangeDetectorRef
+  ) {
+    addIcons({ 
+      searchOutline, 
+      pawOutline, 
+      paw, 
+      sparklesOutline, 
+      paperPlaneOutline, 
+      fishOutline, 
+      addCircleOutline, 
+      locationSharp, 
+      heartOutline, 
+      arrowUpOutline, 
+      createOutline, 
+      trashOutline, 
+      warningOutline, 
+      shieldCheckmarkSharp, 
+      personSharp,
+      logInOutline,
+      peopleOutline,
+      logOutOutline
+    });
+  }
+
+  ngOnInit() {
+    this.authService.usuario$.subscribe(user => {
+      this.usuarioActual = user;
+      this.cdr.detectChanges();
+    });
+
+    this.mascotasService.mascotas$.subscribe(lista => {
+      this.mascotas = lista.filter(m => !this.seguimientoService.esMascotaAdoptada(m.id));
+      const especiesPersonalizadas = this.mascotas
+        .map(mascota => mascota.especie.trim())
+        .filter(especie => especie && !ESPECIES_PRINCIPALES.includes(especie));
+      this.especiesOtras = [...new Set([...this.especiesOtras, ...especiesPersonalizadas])].sort();
+      this.cdr.detectChanges();
+    });
+  }
+
+  ionViewWillEnter() {
+    this.usuarioActual = this.authService.usuarioActual;
+    this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
+    this.cdr.detectChanges();
+  }
+
+  seleccionarCategoria(catId: string) {
+    this.categoriaSeleccionada = catId;
+    this.otraEspecieSeleccionada = '';
+    this.otrosAbierto = false;
+    this.mascotasService.cargarMascotas(catId, this.busqueda);
+  }
+
+  toggleOtros() {
+    this.otrosAbierto = !this.otrosAbierto;
+    if (this.otrosAbierto) {
+      this.categoriaSeleccionada = 'Otros';
+      this.otraEspecieSeleccionada = '';
+      this.mascotasService.cargarMascotas('Otros', this.busqueda);
+    }
+  }
+
+  seleccionarOtraEspecie(especie: string) {
+    this.otraEspecieSeleccionada = especie;
+    this.categoriaSeleccionada = especie ? especie : 'Otros';
+    this.otrosAbierto = true;
+    this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
+  }
+
+  onBuscar() {
+    this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
+  }
+
+  toggleBusqueda() {
+    this.busquedaAbierta = !this.busquedaAbierta;
+  }
+
+  // --- CONTROL DE ACCESOS Y MODALES ---
+
+  async verDetalles(mascota: Mascota) {
+    const modal = await this.modalCtrl.create({
+      component: MascotaModalComponent,
+      componentProps: { mascota }
+    });
+    await modal.present();
+  }
+
+  // Requiere estar autenticado para publicar mascota
+  async abrirFormularioCrear() {
+    if (!this.authService.estaAutenticado) {
+      alert('Debes iniciar sesión o registrarte para publicar una mascota.');
+      this.abrirAuthModal();
+      return;
+    }
+
+    const modal = await this.modalCtrl.create({
+      component: AdminCrudModalComponent
+    });
+    modal.onDidDismiss().then((res) => {
+      this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
+      this.cdr.detectChanges();
+    });
+    await modal.present();
+  }
+
+  // Editar Mascota (CRUD Admin Estricto)
+  async editarMascota(event: Event, mascota: Mascota) {
+    event.stopPropagation();
+    if (!this.authService.esAdmin) {
+      alert('Solo los Administradores con permisos autorizados pueden modificar registros.');
+      return;
+    }
+
+    const modal = await this.modalCtrl.create({
+      component: AdminCrudModalComponent,
+      componentProps: { mascotaExistente: mascota }
+    });
+    modal.onDidDismiss().then((res) => {
+      this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
+      this.cdr.detectChanges();
+    });
+    await modal.present();
+  }
+
+  // Eliminar Mascota (CRUD Admin Estricto)
+  eliminarMascotaDirecto(event: Event, mascota: Mascota) {
+    event.stopPropagation();
+    if (!this.authService.esAdmin) {
+      alert('Solo el Administrador puede eliminar registros.');
+      return;
+    }
+
+    if (confirm(`¿Eliminar definitivamente el registro de ${mascota.nombre}?`)) {
+      this.mascotasService.eliminarMascota(mascota.id).subscribe(() => {
+        alert('Mascota eliminada del registro.');
+        this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
+        this.cdr.detectChanges();
+      });
+    }
+  }
+
+  // Modal Autenticación / Registro
+  async abrirAuthModal() {
+    const modal = await this.modalCtrl.create({
+      component: AuthModalComponent
+    });
+    modal.onDidDismiss().then(() => {
+      this.usuarioActual = this.authService.usuarioActual;
+      this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
+      this.cdr.detectChanges();
+    });
+    await modal.present();
+  }
+
+  irAlPerfil() {
+    this.router.navigate(['/tabs/perfil']);
+  }
+
+  // Modal Reporte / Avistamiento (¡Habilitado para todos de forma anónima!)
+  async abrirReporteModal() {
+    const modal = await this.modalCtrl.create({
+      component: ReporteModalComponent
+    });
+    modal.onDidDismiss().then(() => {
+      this.cdr.detectChanges();
+    });
+    await modal.present();
+  }
+
+  // Panel de Gestión de Usuarios para el Administrador
+  async abrirPanelUsuariosAdmin() {
+    if (!this.authService.esAdmin) {
+      alert('Función restringida exclusivamente a Administradores.');
+      return;
+    }
+
+    const modal = await this.modalCtrl.create({
+      component: AdminUsersModalComponent
+    });
+    await modal.present();
+  }
+
+  cerrarSesion() {
+    this.authService.logout();
+    this.usuarioActual = null;
+    this.cdr.detectChanges();
+    alert('Has cerrado sesión correctamente.');
+  }
+}
