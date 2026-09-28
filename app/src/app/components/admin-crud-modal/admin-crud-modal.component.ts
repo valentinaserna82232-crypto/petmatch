@@ -294,6 +294,7 @@ export class AdminCrudModalComponent implements OnInit {
   ngOnInit() {
     if (this.mascotaExistente) {
       this.form = { ...this.mascotaExistente };
+      this.imagenPreview = this.form.imagen || this.form.foto || null;
       if (['Perro', 'Gato', 'Ave', 'Pez', 'Dog', 'Cat', 'Bird', 'Fish'].includes(this.form.especie)) {
         this.esOtroEspecie = false;
       } else {
@@ -384,9 +385,13 @@ export class AdminCrudModalComponent implements OnInit {
     };
 
     if (this.mascotaExistente && this.mascotaExistente.id) {
-      this.mascotasService.actualizarMascota(this.mascotaExistente.id, payload).subscribe(() => {
-        alert('Mascota modificada con éxito');
-        this.modalCtrl.dismiss({ reload: true });
+      this.mascotasService.actualizarMascota(this.mascotaExistente.id, payload).subscribe((res: any) => {
+        if (res && res.exito === false) {
+          alert('Error al modificar: ' + res.mensaje);
+        } else {
+          alert('Mascota modificada con éxito');
+          this.modalCtrl.dismiss({ reload: true });
+        }
       });
     } else {
       this.mascotasService.agregarMascota(payload).subscribe(() => {

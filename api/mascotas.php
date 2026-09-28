@@ -371,7 +371,22 @@ switch ($method) {
 
     case 'PUT':
         $id = isset($input['id']) ? intval($input['id']) : (isset($_GET['id']) ? intval($_GET['id']) : 0);
-        $usuario_solicitante_id = isset($input['usuario_solicitante_id']) ? intval($input['usuario_solicitante_id']) : (isset($_GET['usuario_solicitante_id']) ? intval($_GET['usuario_solicitante_id']) : 0);
+        $usuario_solicitante_id = 0;
+        if (isset($input['usuario_solicitante_id'])) {
+            $usuario_solicitante_id = intval($input['usuario_solicitante_id']);
+        } elseif (isset($_GET['usuario_solicitante_id'])) {
+            $usuario_solicitante_id = intval($_GET['usuario_solicitante_id']);
+        } elseif (isset($input['usuario_id'])) {
+            $usuario_solicitante_id = intval($input['usuario_id']);
+        } elseif (isset($_GET['usuario_id'])) {
+            $usuario_solicitante_id = intval($_GET['usuario_id']);
+        } elseif (isset($input['user_id'])) {
+            $usuario_solicitante_id = intval($input['user_id']);
+        } elseif (isset($_GET['user_id'])) {
+            $usuario_solicitante_id = intval($_GET['user_id']);
+        } elseif (isset($_SERVER['HTTP_X_USUARIO_ID'])) {
+            $usuario_solicitante_id = intval($_SERVER['HTTP_X_USUARIO_ID']);
+        }
 
         if ($id <= 0) {
             echo json_encode(["exito" => false, "mensaje" => "ID inválido"]);
@@ -398,9 +413,16 @@ switch ($method) {
         // El usuario solicitante debe ser el propietario del reporte o un administrador
         $isAdmin = false;
         if ($usuario_solicitante_id > 0) {
-            $uChk = $conexion->query("SELECT rol FROM usuarios WHERE id = {$usuario_solicitante_id}");
-            if ($uChk && $rU = $uChk->fetch_assoc()) {
-                $isAdmin = ($rU['rol'] === 'administrador' || $rU['rol'] === 'admin');
+            $stmtU = $conexion->prepare("SELECT rol FROM usuarios WHERE id = ?");
+            if ($stmtU) {
+                $stmtU->bind_param("i", $usuario_solicitante_id);
+                $stmtU->execute();
+                $rU = $stmtU->get_result()->fetch_assoc();
+                $stmtU->close();
+                if ($rU) {
+                    $rolU = strtolower(trim($rU['rol']));
+                    $isAdmin = ($rolU === 'administrador' || $rolU === 'admin');
+                }
             }
         }
         $isOwner = false;
@@ -474,7 +496,22 @@ switch ($method) {
 
     case 'DELETE':
         $id = isset($input['id']) ? intval($input['id']) : (isset($_GET['id']) ? intval($_GET['id']) : 0);
-        $usuario_solicitante_id = isset($input['usuario_solicitante_id']) ? intval($input['usuario_solicitante_id']) : (isset($_GET['usuario_solicitante_id']) ? intval($_GET['usuario_solicitante_id']) : 0);
+        $usuario_solicitante_id = 0;
+        if (isset($input['usuario_solicitante_id'])) {
+            $usuario_solicitante_id = intval($input['usuario_solicitante_id']);
+        } elseif (isset($_GET['usuario_solicitante_id'])) {
+            $usuario_solicitante_id = intval($_GET['usuario_solicitante_id']);
+        } elseif (isset($input['usuario_id'])) {
+            $usuario_solicitante_id = intval($input['usuario_id']);
+        } elseif (isset($_GET['usuario_id'])) {
+            $usuario_solicitante_id = intval($_GET['usuario_id']);
+        } elseif (isset($input['user_id'])) {
+            $usuario_solicitante_id = intval($input['user_id']);
+        } elseif (isset($_GET['user_id'])) {
+            $usuario_solicitante_id = intval($_GET['user_id']);
+        } elseif (isset($_SERVER['HTTP_X_USUARIO_ID'])) {
+            $usuario_solicitante_id = intval($_SERVER['HTTP_X_USUARIO_ID']);
+        }
 
         if ($id <= 0) {
             echo json_encode(["exito" => false, "mensaje" => "ID no especificado"]);
@@ -485,9 +522,16 @@ switch ($method) {
         // Solo administradores pueden eliminar registros
         $isAdmin = false;
         if ($usuario_solicitante_id > 0) {
-            $uChk = $conexion->query("SELECT rol FROM usuarios WHERE id = {$usuario_solicitante_id}");
-            if ($uChk && $rU = $uChk->fetch_assoc()) {
-                $isAdmin = ($rU['rol'] === 'administrador' || $rU['rol'] === 'admin');
+            $stmtU = $conexion->prepare("SELECT rol FROM usuarios WHERE id = ?");
+            if ($stmtU) {
+                $stmtU->bind_param("i", $usuario_solicitante_id);
+                $stmtU->execute();
+                $rU = $stmtU->get_result()->fetch_assoc();
+                $stmtU->close();
+                if ($rU) {
+                    $rolU = strtolower(trim($rU['rol']));
+                    $isAdmin = ($rolU === 'administrador' || $rolU === 'admin');
+                }
             }
         }
         if (!$isAdmin) {
@@ -505,9 +549,13 @@ switch ($method) {
                 $stmtH->close();
             }
 
+            // Desvincular de avistamientos para evitar fallos de integridad referencial
+            $conexion->query("UPDATE avistamientos SET animal_id = NULL WHERE animal_id = {$id}");
+
             $stmt = $conexion->prepare("DELETE FROM animales WHERE id = ?");
             $stmt->bind_param("i", $id);
             if (!$stmt->execute()) {
+                http_response_code(500);
                 echo json_encode(["exito" => false, "mensaje" => "Error MySQL: " . $stmt->error]);
                 $stmt->close();
                 exit();
@@ -522,7 +570,7 @@ switch ($method) {
             $stmt->close();
         }
 
-        echo json_encode(["exito" => true, "mensaje" => "Registro eliminado exitosamente"]);
+        echo json_encode(["exito" => true, "mensaje" => "Animal eliminado correctamente"]);
         break;
 }
 

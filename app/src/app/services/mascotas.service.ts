@@ -225,28 +225,42 @@ export class MascotasService {
     );
   }
 
+  private getUsuarioActualId(): number {
+    try {
+      const saved = localStorage.getItem('petmatch_user');
+      if (saved) {
+        const u = JSON.parse(saved);
+        return u && u.id ? Number(u.id) : 0;
+      }
+    } catch (e) {
+      console.error(e);
+    }
+    return 0;
+  }
+
   // 2. ACTUALIZAR MASCOTA (PUT)
   public actualizarMascota(id: number, mascota: Partial<Mascota>): Observable<any> {
-    const payload = { ...mascota, id };
+    const userId = this.getUsuarioActualId();
+    const payload = { ...mascota, id, usuario_solicitante_id: userId };
     return this.http.put<any>(this.apiMascotasUrl, payload).pipe(
       tap(() => this.cargarMascotas()),
       catchError(err => {
-        console.warn('API offline. Actualizando mascota localmente.', err);
-        const current = this.loadLocalMascotas();
-        const updated = current.map(m => m.id === id ? { ...m, ...mascota } : m);
-        this.saveLocalMascotas(updated);
-        return of({ exito: true, mensaje: 'Mascota modificada localmente' });
+        console.error('Error al actualizar mascota:', err);
+        const msg = err.error?.mensaje || err.message || 'Error desconocido';
+        return of({ exito: false, mensaje: 'Error del servidor: ' + msg });
       })
     );
   }
 
   // 3. ELIMINAR MASCOTA (DELETE)
   public eliminarMascota(id: number): Observable<any> {
-    return this.http.delete<any>(`${this.apiMascotasUrl}?id=${id}`).pipe(
+    const userId = this.getUsuarioActualId();
+    return this.http.delete<any>(`${this.apiMascotasUrl}?id=${id}&usuario_solicitante_id=${userId}`).pipe(
       tap(() => this.cargarMascotas()),
       catchError(err => {
         console.error('Error del servidor al eliminar:', err);
-        return of({ exito: false, mensaje: 'Error del servidor: ' + (err.message || 'Error desconocido') });
+        const msg = err.error?.mensaje || err.message || 'Error desconocido';
+        return of({ exito: false, mensaje: 'Error del servidor: ' + msg });
       })
     );
   }
