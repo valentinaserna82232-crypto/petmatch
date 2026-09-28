@@ -280,12 +280,51 @@ switch ($action) {
 
     case 'delete_user':
         $user_id = isset($data['user_id']) ? intval($data['user_id']) : (isset($_GET['user_id']) ? intval($_GET['user_id']) : 0);
+        $admin_id = isset($data['admin_id']) ? intval($data['admin_id']) : (isset($data['usuario_solicitante_id']) ? intval($data['usuario_solicitante_id']) : 0);
+
+        if ($user_id <= 0) {
+            echo json_encode(["exito" => false, "mensaje" => "ID de usuario inválido"]);
+            exit();
+        }
+
+        // Validación de permisos de administrador si se indica solicitante
+        if ($admin_id > 0) {
+            $stmtAdm = $conexion->prepare("SELECT rol FROM usuarios WHERE id = ?");
+            $stmtAdm->bind_param("i", $admin_id);
+            $stmtAdm->execute();
+            $admRes = $stmtAdm->get_result()->fetch_assoc();
+            $stmtAdm->close();
+            $isAdmin = ($admRes && ($admRes['rol'] === 'administrador' || $admRes['rol'] === 'admin'));
+            if (!$isAdmin) {
+                http_response_code(403);
+                echo json_encode(["exito" => false, "mensaje" => "Solo los administradores pueden eliminar cuentas de usuario"]);
+                exit();
+            }
+        }
+
+        // PRESERVAR REGISTROS HISTÓRICOS ANTES DE ELIMINAR EL USUARIO:
+        // 1. Desvincular de animales (reportes de perdidos, encontrados, abandonos, etc.)
+        @$conexion->query("UPDATE animales SET usuario_id = NULL WHERE usuario_id = {$user_id}");
+        // 2. Desvincular de publicaciones de adopción
+        @$conexion->query("UPDATE adopciones SET usuario_id = NULL WHERE usuario_id = {$user_id}");
+        // 3. Desvincular de solicitudes de adopción
+        @$conexion->query("UPDATE solicitudes_adopcion SET usuario_id = NULL WHERE usuario_id = {$user_id}");
+        // 4. Desvincular de avistamientos
+        @$conexion->query("UPDATE avistamientos SET usuario_id = NULL WHERE usuario_id = {$user_id}");
+        // 5. Desvincular de denuncias
+        @$conexion->query("UPDATE denuncias SET usuario_id = NULL WHERE usuario_id = {$user_id}");
+        // 6. Desvincular de historial de estados de animales
+        @$conexion->query("UPDATE historial_estados_animal SET usuario_id = NULL WHERE usuario_id = {$user_id}");
+        // 7. Eliminar tokens de recuperación del usuario
+        @$conexion->query("DELETE FROM recuperacion_tokens WHERE usuario_id = {$user_id}");
+
+        // Finalmente, eliminar la cuenta del usuario
         $stmt = $conexion->prepare("DELETE FROM usuarios WHERE id = ?");
         $stmt->bind_param("i", $user_id);
         if ($stmt->execute()) {
-            echo json_encode(["exito" => true, "mensaje" => "Usuario eliminado"]);
+            echo json_encode(["exito" => true, "mensaje" => "Usuario eliminado exitosamente. Todos sus reportes y registros históricos han sido conservados."]);
         } else {
-            echo json_encode(["exito" => false, "mensaje" => "Error al eliminar usuario"]);
+            echo json_encode(["exito" => false, "mensaje" => "Error al eliminar usuario: " . $conexion->error]);
         }
         $stmt->close();
         break;

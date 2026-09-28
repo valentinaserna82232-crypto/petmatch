@@ -24,6 +24,12 @@ switch ($method) {
                     $row['imagen_evidencia'] = $row['foto'];
                 }
                 $row['es_anonimo'] = isset($row['es_anonimo']) ? (bool)$row['es_anonimo'] : true;
+                if ($row['es_anonimo']) {
+                    $row['nombre_usuario'] = 'Anónimo (Reporte Protegido)';
+                } else if (empty($row['nombre_usuario'])) {
+                    $row['nombre_usuario'] = 'Usuario eliminado';
+                }
+                $row['usuario_id'] = ($row['usuario_id'] !== null && $row['usuario_id'] !== '') ? intval($row['usuario_id']) : null;
                 $reportes[] = $row;
             }
         }
@@ -146,11 +152,113 @@ switch ($method) {
         $stmt->close();
         break;
 
-    case 'DELETE':
+    case 'PUT':
         $id = isset($input['id']) ? intval($input['id']) : (isset($_GET['id']) ? intval($_GET['id']) : 0);
+        $usuario_solicitante_id = isset($input['usuario_solicitante_id']) ? intval($input['usuario_solicitante_id']) : (isset($_GET['usuario_solicitante_id']) ? intval($_GET['usuario_solicitante_id']) : 0);
 
         if ($id <= 0) {
             echo json_encode(["exito" => false, "mensaje" => "ID no válido"]);
+            exit();
+        }
+
+        // Obtener avistamiento existente
+        $stmtChk = $conexion->prepare("SELECT id, usuario_id, animal_id, estado FROM avistamientos WHERE id = ?");
+        $stmtChk->bind_param("i", $id);
+        $stmtChk->execute();
+        $avistamientoExistente = $stmtChk->get_result()->fetch_assoc();
+        $stmtChk->close();
+
+        if (!$avistamientoExistente) {
+            http_response_code(404);
+            echo json_encode(["exito" => false, "mensaje" => "Reporte no encontrado"]);
+            exit();
+        }
+
+        // VALIDACIÓN DE SEGURIDAD EN EL SERVIDOR:
+        // Solo el propietario del reporte o un administrador pueden editarlo
+        $isAdmin = false;
+        if ($usuario_solicitante_id > 0) {
+            $uChk = $conexion->query("SELECT rol FROM usuarios WHERE id = {$usuario_solicitante_id}");
+            if ($uChk && $rU = $uChk->fetch_assoc()) {
+                $isAdmin = ($rU['rol'] === 'administrador' || $rU['rol'] === 'admin');
+            }
+        }
+        $isOwner = false;
+        if ($avistamientoExistente['usuario_id'] !== null && $usuario_solicitante_id > 0) {
+            $isOwner = (intval($avistamientoExistente['usuario_id']) === $usuario_solicitante_id);
+        }
+
+        if (!$isAdmin && !$isOwner) {
+            http_response_code(403);
+            echo json_encode(["exito" => false, "mensaje" => "No tienes permisos para modificar este reporte. Solo el usuario propietario o un administrador pueden editarlo."]);
+            exit();
+        }
+
+        $nombre_animal = isset($input['nombre_animal']) ? trim($input['nombre_animal']) : '';
+        $especie = isset($input['especie']) ? trim($input['especie']) : 'Desconocida';
+        $descripcion = isset($input['descripcion']) ? trim($input['descripcion']) : '';
+        $ubicacion = isset($input['ubicacion']) ? trim($input['ubicacion']) : '';
+        $imagen_evidencia = isset($input['imagen_evidencia']) ? trim($input['imagen_evidencia']) : (isset($input['foto']) ? trim($input['foto']) : '');
+        $estado = isset($input['estado']) ? trim($input['estado']) : ($avistamientoExistente['estado'] ?? 'Encontrado');
+
+        // Si la imagen viene en base64, guardarla en disco
+        if (!empty($imagen_evidencia) && preg_match('/^data:image\/(\w+);base64,/', $imagen_evidencia, $matches)) {
+            $uploadDir = __DIR__ . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR;
+            if (!is_dir($uploadDir)) {
+                @mkdir($uploadDir, 0777, true);
+            }
+            $ext = strtolower($matches[1]);
+            if ($ext === 'jpeg') $ext = 'jpg';
+            $base64Data = substr($imagen_evidencia, strpos($imagen_evidencia, ',') + 1);
+            $fileName = 'report_' . uniqid() . '.' . $ext;
+            if (@file_put_contents($uploadDir . $fileName, base64_decode($base64Data))) {
+                $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https://" : "http://";
+                $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+                $imagen_evidencia = $protocol . $host . '/petmatch/api/uploads/' . $fileName;
+            }
+        }
+
+        $stmtUpd = $conexion->prepare("UPDATE avistamientos SET nombre_animal=?, especie=?, descripcion=?, ubicacion=?, foto=?, estado=? WHERE id=?");
+        $stmtUpd->bind_param("ssssssi", $nombre_animal, $especie, $descripcion, $ubicacion, $imagen_evidencia, $estado, $id);
+
+        if ($stmtUpd->execute()) {
+            // Sincronizar animal vinculado si existe
+            if (!empty($avistamientoExistente['animal_id'])) {
+                $aid = intval($avistamientoExistente['animal_id']);
+                $stmtA = $conexion->prepare("UPDATE animales SET nombre=?, especie=?, descripcion=?, ubicacion=?, foto=? WHERE id=?");
+                if ($stmtA) {
+                    $stmtA->bind_param("sssssi", $nombre_animal, $especie, $descripcion, $ubicacion, $imagen_evidencia, $aid);
+                    $stmtA->execute();
+                    $stmtA->close();
+                }
+            }
+            echo json_encode(["exito" => true, "mensaje" => "Reporte actualizado con éxito"]);
+        } else {
+            echo json_encode(["exito" => false, "mensaje" => "Error al actualizar: " . $stmtUpd->error]);
+        }
+        $stmtUpd->close();
+        break;
+
+    case 'DELETE':
+        $id = isset($input['id']) ? intval($input['id']) : (isset($_GET['id']) ? intval($_GET['id']) : 0);
+        $usuario_solicitante_id = isset($input['usuario_solicitante_id']) ? intval($input['usuario_solicitante_id']) : (isset($_GET['usuario_solicitante_id']) ? intval($_GET['usuario_solicitante_id']) : 0);
+
+        if ($id <= 0) {
+            echo json_encode(["exito" => false, "mensaje" => "ID no válido"]);
+            exit();
+        }
+
+        // VALIDACIÓN DE SEGURIDAD EN EL SERVIDOR:
+        $isAdmin = false;
+        if ($usuario_solicitante_id > 0) {
+            $uChk = $conexion->query("SELECT rol FROM usuarios WHERE id = {$usuario_solicitante_id}");
+            if ($uChk && $rU = $uChk->fetch_assoc()) {
+                $isAdmin = ($rU['rol'] === 'administrador' || $rU['rol'] === 'admin');
+            }
+        }
+        if (!$isAdmin) {
+            http_response_code(403);
+            echo json_encode(["exito" => false, "mensaje" => "Solo los administradores pueden eliminar reportes."]);
             exit();
         }
 

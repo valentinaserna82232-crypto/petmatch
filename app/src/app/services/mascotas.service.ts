@@ -30,6 +30,7 @@ export interface HistorialEstado {
 
 export interface Mascota {
   id: number;
+  usuario_id?: number | null;
   nombre: string;
   especie: string;
   raza?: string;

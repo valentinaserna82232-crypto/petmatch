@@ -61,9 +61,12 @@ function normalizarFilaMascota($row, $conexion = null) {
         $row['vacunado'] = 'Al día';
     }
 
+    // Normalizar usuario_id
+    $row['usuario_id'] = (isset($row['usuario_id']) && $row['usuario_id'] !== null && $row['usuario_id'] !== '') ? intval($row['usuario_id']) : null;
+
     // Normalizar Responsable
     if (empty($row['responsable_nombre'])) {
-        $row['responsable_nombre'] = 'Fundación PetMatch';
+        $row['responsable_nombre'] = ($row['usuario_id'] === null) ? 'Usuario eliminado' : 'Fundación PetMatch';
     }
 
     $row['es_destacado'] = isset($row['es_destacado']) ? (bool)$row['es_destacado'] : false;
@@ -117,6 +120,9 @@ switch ($method) {
                     $stmtH->execute();
                     $resH = $stmtH->get_result();
                     while ($rowH = $resH->fetch_assoc()) {
+                        if (empty($rowH['nombre_usuario'])) {
+                            $rowH['nombre_usuario'] = !empty($rowH['usuario_id']) ? 'Usuario eliminado' : 'Sistema';
+                        }
                         $historial[] = $rowH;
                     }
                     $stmtH->close();
@@ -201,12 +207,34 @@ switch ($method) {
                 exit();
             }
 
-            // Obtener estado anterior
-            $stmtPrev = $conexion->prepare("SELECT estado, nombre FROM animales WHERE id = ?");
+            // Obtener animal y validar existencia
+            $stmtPrev = $conexion->prepare("SELECT estado, nombre, usuario_id FROM animales WHERE id = ?");
             $stmtPrev->bind_param("i", $animal_id);
             $stmtPrev->execute();
             $prevRes = $stmtPrev->get_result()->fetch_assoc();
             $stmtPrev->close();
+
+            if (!$prevRes) {
+                http_response_code(404);
+                echo json_encode(["exito" => false, "mensaje" => "Animal / Reporte no encontrado"]);
+                exit();
+            }
+
+            // Validar permisos: Administrador o propietario del reporte
+            $isAdmin = false;
+            if ($usuario_id && $usuario_id > 0) {
+                $uCheck = $conexion->query("SELECT rol FROM usuarios WHERE id = {$usuario_id}");
+                if ($uCheck && $rU = $uCheck->fetch_assoc()) {
+                    $isAdmin = ($rU['rol'] === 'administrador' || $rU['rol'] === 'admin');
+                }
+            }
+            $isOwner = ($usuario_id && $usuario_id > 0 && $prevRes['usuario_id'] !== null && intval($prevRes['usuario_id']) === intval($usuario_id));
+
+            if (!$isAdmin && !$isOwner) {
+                http_response_code(403);
+                echo json_encode(["exito" => false, "mensaje" => "No tienes permisos para cambiar el estado de este reporte."]);
+                exit();
+            }
 
             $estado_anterior = $prevRes ? $prevRes['estado'] : 'Desconocido';
 
@@ -343,8 +371,46 @@ switch ($method) {
 
     case 'PUT':
         $id = isset($input['id']) ? intval($input['id']) : (isset($_GET['id']) ? intval($_GET['id']) : 0);
+        $usuario_solicitante_id = isset($input['usuario_solicitante_id']) ? intval($input['usuario_solicitante_id']) : (isset($_GET['usuario_solicitante_id']) ? intval($_GET['usuario_solicitante_id']) : 0);
+
         if ($id <= 0) {
             echo json_encode(["exito" => false, "mensaje" => "ID inválido"]);
+            exit();
+        }
+
+        // Obtener registro existente y verificar existencia
+        $animalExistente = null;
+        if ($hasAnimales) {
+            $stmtCheck = $conexion->prepare("SELECT id, usuario_id, estado, tipo_caso FROM animales WHERE id = ?");
+            $stmtCheck->bind_param("i", $id);
+            $stmtCheck->execute();
+            $animalExistente = $stmtCheck->get_result()->fetch_assoc();
+            $stmtCheck->close();
+        }
+
+        if ($hasAnimales && !$animalExistente) {
+            http_response_code(404);
+            echo json_encode(["exito" => false, "mensaje" => "Registro no encontrado"]);
+            exit();
+        }
+
+        // VALIDACIÓN DE SEGURIDAD EN EL SERVIDOR:
+        // El usuario solicitante debe ser el propietario del reporte o un administrador
+        $isAdmin = false;
+        if ($usuario_solicitante_id > 0) {
+            $uChk = $conexion->query("SELECT rol FROM usuarios WHERE id = {$usuario_solicitante_id}");
+            if ($uChk && $rU = $uChk->fetch_assoc()) {
+                $isAdmin = ($rU['rol'] === 'administrador' || $rU['rol'] === 'admin');
+            }
+        }
+        $isOwner = false;
+        if ($animalExistente && $animalExistente['usuario_id'] !== null && $usuario_solicitante_id > 0) {
+            $isOwner = (intval($animalExistente['usuario_id']) === $usuario_solicitante_id);
+        }
+
+        if (!$isAdmin && !$isOwner) {
+            http_response_code(403);
+            echo json_encode(["exito" => false, "mensaje" => "No tienes permisos para modificar este reporte. Solo el usuario propietario o un administrador pueden editarlo."]);
             exit();
         }
 
@@ -356,6 +422,8 @@ switch ($method) {
         $descripcion = isset($input['descripcion']) ? trim($input['descripcion']) : '';
         $ubicacion = isset($input['ubicacion']) ? trim($input['ubicacion']) : '';
         $imagen = isset($input['imagen']) ? trim($input['imagen']) : (isset($input['foto']) ? trim($input['foto']) : '');
+        $estadoNuevo = !empty($input['estado']) ? trim($input['estado']) : ($animalExistente['estado'] ?? 'Disponible para adopción');
+        $tipoCasoNuevo = !empty($input['tipo_caso']) ? trim($input['tipo_caso']) : ($animalExistente['tipo_caso'] ?? 'adopcion_directa');
 
         // Si la imagen viene en base64, guardarla como archivo físico
         if (!empty($imagen) && preg_match('/^data:image\/(\w+);base64,/', $imagen, $matches)) {
@@ -378,10 +446,20 @@ switch ($method) {
         if ($edadInt == 0) $edadInt = 1;
 
         if ($hasAnimales) {
-            $stmt = $conexion->prepare("UPDATE animales SET nombre=?, especie=?, raza=?, edad=?, sexo=?, descripcion=?, ubicacion=?, foto=? WHERE id=?");
-            $stmt->bind_param("ssssisssi", $nombre, $especie, $raza, $edadInt, $genero, $descripcion, $ubicacion, $imagen, $id);
+            $motivoNoDisp = ($estadoNuevo === 'No disponible') ? (isset($input['motivo_observacion']) ? trim($input['motivo_observacion']) : null) : null;
+            $stmt = $conexion->prepare("UPDATE animales SET nombre=?, especie=?, raza=?, edad=?, sexo=?, descripcion=?, ubicacion=?, foto=?, estado=?, tipo_caso=?, motivo_no_disponible=? WHERE id=?");
+            $stmt->bind_param("ssssissssssi", $nombre, $especie, $raza, $edadInt, $genero, $descripcion, $ubicacion, $imagen, $estadoNuevo, $tipoCasoNuevo, $motivoNoDisp, $id);
             $stmt->execute();
             $stmt->close();
+
+            // Si el estado cambió, registrar en historial_estados_animal
+            if ($animalExistente && $estadoNuevo !== $animalExistente['estado']) {
+                $motivoHist = isset($input['motivo_observacion']) ? trim($input['motivo_observacion']) : 'Actualización de estado en modificación de reporte';
+                $stmtH = $conexion->prepare("INSERT INTO historial_estados_animal (animal_id, estado_anterior, estado_nuevo, usuario_id, motivo_observacion) VALUES (?, ?, ?, ?, ?)");
+                $stmtH->bind_param("issis", $id, $animalExistente['estado'], $estadoNuevo, $usuario_solicitante_id, $motivoHist);
+                $stmtH->execute();
+                $stmtH->close();
+            }
         }
 
         if ($hasMascotas) {
@@ -391,14 +469,30 @@ switch ($method) {
             $stmt->close();
         }
 
-        echo json_encode(["exito" => true, "mensaje" => "Mascota modificada en TablePlus / MySQL"]);
+        echo json_encode(["exito" => true, "mensaje" => "Reporte / Mascota modificado con éxito"]);
         break;
 
     case 'DELETE':
         $id = isset($input['id']) ? intval($input['id']) : (isset($_GET['id']) ? intval($_GET['id']) : 0);
+        $usuario_solicitante_id = isset($input['usuario_solicitante_id']) ? intval($input['usuario_solicitante_id']) : (isset($_GET['usuario_solicitante_id']) ? intval($_GET['usuario_solicitante_id']) : 0);
 
         if ($id <= 0) {
             echo json_encode(["exito" => false, "mensaje" => "ID no especificado"]);
+            exit();
+        }
+
+        // VALIDACIÓN DE SEGURIDAD EN EL SERVIDOR:
+        // Solo administradores pueden eliminar registros
+        $isAdmin = false;
+        if ($usuario_solicitante_id > 0) {
+            $uChk = $conexion->query("SELECT rol FROM usuarios WHERE id = {$usuario_solicitante_id}");
+            if ($uChk && $rU = $uChk->fetch_assoc()) {
+                $isAdmin = ($rU['rol'] === 'administrador' || $rU['rol'] === 'admin');
+            }
+        }
+        if (!$isAdmin) {
+            http_response_code(403);
+            echo json_encode(["exito" => false, "mensaje" => "Solo los administradores tienen permiso para eliminar registros."]);
             exit();
         }
 

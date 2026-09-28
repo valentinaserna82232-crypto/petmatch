@@ -1,43 +1,54 @@
 <?php
-// Permitir solicitudes desde cualquier origen (CORS)
+
 header("Access-Control-Allow-Origin: *");
 header("Access-Control-Allow-Headers: Content-Type, Access-Control-Allow-Headers, Authorization, X-Requested-With");
 header("Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS");
 
-if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(200);
     exit();
 }
 
-$base_datos = "petmatch";
-$hosts = [
-    ['host' => '127.0.0.1', 'port' => 3306],
-    ['host' => 'localhost', 'port' => 3306]
-];
-$passwords = ["", "root"];
+$host = "mysql-385c1c7b-petmatch.g.aivencloud.com";
+$port = 26590;
+$user = "avnadmin";
+$password = "AVNS_QgiLcsMBXd0HF5x-G2L";
+$database = "defaultdb";
 
-$conexion = null;
-foreach ($hosts as $h) {
-    foreach ($passwords as $pwd) {
-        try {
-            $conn = @new mysqli($h['host'], "root", $pwd, $base_datos, $h['port']);
-            if (!$conn->connect_error) {
-                $conexion = $conn;
-                break 2;
-            }
-        } catch (Throwable $e) {
-            // continuar probando siguiente host/contraseña
-        }
-    }
-}
+$ca = __DIR__ . "/ca.pem";
 
-if (!$conexion || $conexion->connect_error) {
-    error_log("Error de conexión MySQL: " . ($conexion ? $conexion->connect_error : 'Host inaccesible'));
+$conexion = mysqli_init();
+
+mysqli_ssl_set(
+    $conexion,
+    NULL,
+    NULL,
+    $ca,
+    NULL,
+    NULL
+);
+
+if (!$conexion->real_connect(
+    $host,
+    $user,
+    $password,
+    $database,
+    $port,
+    NULL,
+    MYSQLI_CLIENT_SSL
+)) {
     http_response_code(500);
     header("Content-Type: application/json; charset=UTF-8");
-    echo json_encode(["exito" => false, "error" => "No se pudo conectar a la base de datos MySQL en XAMPP", "db_offline" => true]);
+
+    echo json_encode([
+        "exito" => false,
+        "error" => "No se pudo conectar a Aiven",
+        "detalle" => $conexion->connect_error
+    ]);
+
     exit();
 }
 
 $conexion->set_charset("utf8mb4");
+
 ?>
