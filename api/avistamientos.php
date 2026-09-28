@@ -94,49 +94,78 @@ switch ($method) {
             $tipoCasoAnimal = 'presunto_abandono';
             $estadoInicialAnimal = 'En evaluación';
             $motivoHistorial = 'Caso reportado como presunto abandono. En evaluación administrativa directa.';
-        } elseif ($tipo_reporte === 'maltrato') {
+        } elseif ($tipo_reporte === 'maltrato' || $tipo_reporte === 'presunto_maltrato') {
             $estadoReporte = 'En evaluación';
             $tipoCasoAnimal = 'maltrato';
             $estadoInicialAnimal = 'En evaluación';
             $motivoHistorial = 'Reporte de presunto maltrato animal enviado para evaluación.';
         }
 
-        // Crear animal correspondiente en tabla animales si es un caso de animal
+        // Crear animal correspondiente en tabla animales
         $createdAnimalId = null;
         $fechaLimite = ($tipoCasoAnimal === 'encontrado') ? date('Y-m-d H:i:s', strtotime('+30 days')) : null;
-        $usuarioAnimalId = ($usuario_id !== null && $usuario_id > 0) ? $usuario_id : 1;
-
-        $stmtAnimal = $conexion->prepare("INSERT INTO animales (usuario_id, nombre, especie, estado, tipo_caso, fecha_reporte, fecha_limite_revision, descripcion, ubicacion, foto) VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?)");
-        if ($stmtAnimal) {
-            $stmtAnimal->bind_param("issssssss", $usuarioAnimalId, $nombre_animal, $especie, $estadoInicialAnimal, $tipoCasoAnimal, $fechaLimite, $descripcion, $ubicacion, $imagen_evidencia);
-            if ($stmtAnimal->execute()) {
-                $createdAnimalId = $stmtAnimal->insert_id;
-
-                // Registrar en historial de estados
-                $stmtH = $conexion->prepare("INSERT INTO historial_estados_animal (animal_id, estado_anterior, estado_nuevo, usuario_id, motivo_observacion) VALUES (?, ?, ?, ?, ?)");
-                if ($stmtH) {
-                    $estAnt = ($tipoCasoAnimal === 'encontrado') ? 'Encontrado' : null;
-                    $stmtH->bind_param("issis", $createdAnimalId, $estAnt, $estadoInicialAnimal, $usuario_id, $motivoHistorial);
-                    $stmtH->execute();
-                    $stmtH->close();
-                }
+        
+        // Obtener usuario válido para la tabla animales (requiere NOT NULL en BD)
+        $usuarioAnimalId = ($usuario_id !== null && $usuario_id > 0) ? $usuario_id : null;
+        if (!$usuarioAnimalId) {
+            $uFallback = $conexion->query("SELECT id FROM usuarios WHERE rol = 'administrador' ORDER BY id ASC LIMIT 1");
+            if ($uFallback && $rowU = $uFallback->fetch_assoc()) {
+                $usuarioAnimalId = intval($rowU['id']);
+            } else {
+                $uAny = $conexion->query("SELECT id FROM usuarios ORDER BY id ASC LIMIT 1");
+                $usuarioAnimalId = ($uAny && $rowAny = $uAny->fetch_assoc()) ? intval($rowAny['id']) : null;
             }
-            $stmtAnimal->close();
         }
 
-        // Insertar en avistamientos
-        $stmt = $conexion->prepare("INSERT INTO avistamientos (usuario_id, nombre_animal, especie, descripcion, ubicacion, foto, es_anonimo, tipo_reporte, fecha_avistamiento, estado, animal_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("isssssisssi", $usuario_id, $nombre_animal, $especie, $descripcion, $ubicacion, $imagen_evidencia, $es_anonimo, $tipo_reporte, $fecha_avistamiento, $estadoReporte, $createdAnimalId);
+        if ($usuarioAnimalId) {
+            $stmtAnimal = $conexion->prepare("INSERT INTO animales (usuario_id, nombre, especie, estado, tipo_caso, fecha_reporte, fecha_limite_revision, descripcion, ubicacion, foto) VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?)");
+            if ($stmtAnimal) {
+                $stmtAnimal->bind_param("issssssss", $usuarioAnimalId, $nombre_animal, $especie, $estadoInicialAnimal, $tipoCasoAnimal, $fechaLimite, $descripcion, $ubicacion, $imagen_evidencia);
+                if ($stmtAnimal->execute()) {
+                    $createdAnimalId = $stmtAnimal->insert_id;
 
-        if ($stmt->execute()) {
+                    // Registrar en historial de estados
+                    $stmtH = $conexion->prepare("INSERT INTO historial_estados_animal (animal_id, estado_anterior, estado_nuevo, usuario_id, motivo_observacion) VALUES (?, ?, ?, ?, ?)");
+                    if ($stmtH) {
+                        $estAnt = ($tipoCasoAnimal === 'encontrado') ? 'Encontrado' : null;
+                        $stmtH->bind_param("issis", $createdAnimalId, $estAnt, $estadoInicialAnimal, $usuarioAnimalId, $motivoHistorial);
+                        $stmtH->execute();
+                        $stmtH->close();
+                    }
+                }
+                $stmtAnimal->close();
+            }
+        }
+
+        // Insertar en avistamientos (manejar usuario_id null de forma segura)
+        if ($usuario_id !== null && $usuario_id > 0) {
+            $stmt = $conexion->prepare("INSERT INTO avistamientos (usuario_id, nombre_animal, especie, descripcion, ubicacion, foto, es_anonimo, tipo_reporte, fecha_avistamiento, estado, animal_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param("isssssisssi", $usuario_id, $nombre_animal, $especie, $descripcion, $ubicacion, $imagen_evidencia, $es_anonimo, $tipo_reporte, $fecha_avistamiento, $estadoReporte, $createdAnimalId);
+        } else {
+            $stmt = $conexion->prepare("INSERT INTO avistamientos (usuario_id, nombre_animal, especie, descripcion, ubicacion, foto, es_anonimo, tipo_reporte, fecha_avistamiento, estado, animal_id) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param("sssssisssi", $nombre_animal, $especie, $descripcion, $ubicacion, $imagen_evidencia, $es_anonimo, $tipo_reporte, $fecha_avistamiento, $estadoReporte, $createdAnimalId);
+        }
+
+        if ($stmt && $stmt->execute()) {
             $last_id = $stmt->insert_id;
 
             // Si es denuncia de maltrato, registrar también en la tabla 'denuncias'
-            if ($tipo_reporte === 'maltrato' || strpos($nombre_animal, 'DENUNCIA') !== false) {
-                $stmtDenuncia = $conexion->prepare("INSERT INTO denuncias (usuario_id, tipo, descripcion, ubicacion, foto, es_anonima, estado) VALUES (?, 'Maltrato Animal', ?, ?, ?, ?, 'pendiente')");
-                $stmtDenuncia->bind_param("isssi", $usuario_id, $descripcion, $ubicacion, $imagen_evidencia, $es_anonimo);
-                $stmtDenuncia->execute();
-                $stmtDenuncia->close();
+            if ($tipo_reporte === 'maltrato' || $tipo_reporte === 'presunto_maltrato' || strpos($nombre_animal, 'MALTRATO') !== false || strpos($nombre_animal, 'DENUNCIA') !== false) {
+                if ($usuario_id !== null && $usuario_id > 0) {
+                    $stmtDenuncia = $conexion->prepare("INSERT INTO denuncias (usuario_id, tipo, descripcion, ubicacion, foto, es_anonima, estado) VALUES (?, 'Presunto Maltrato Animal', ?, ?, ?, ?, 'pendiente')");
+                    if ($stmtDenuncia) {
+                        $stmtDenuncia->bind_param("isssi", $usuario_id, $descripcion, $ubicacion, $imagen_evidencia, $es_anonimo);
+                        $stmtDenuncia->execute();
+                        $stmtDenuncia->close();
+                    }
+                } else {
+                    $stmtDenuncia = $conexion->prepare("INSERT INTO denuncias (usuario_id, tipo, descripcion, ubicacion, foto, es_anonima, estado) VALUES (NULL, 'Presunto Maltrato Animal', ?, ?, ?, ?, 'pendiente')");
+                    if ($stmtDenuncia) {
+                        $stmtDenuncia->bind_param("sssi", $descripcion, $ubicacion, $imagen_evidencia, $es_anonimo);
+                        $stmtDenuncia->execute();
+                        $stmtDenuncia->close();
+                    }
+                }
             }
 
             echo json_encode([

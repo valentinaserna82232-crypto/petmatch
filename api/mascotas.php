@@ -320,6 +320,10 @@ switch ($method) {
 
         $estadoInicial = !empty($input['estado']) ? trim($input['estado']) : 'Disponible para adopción';
         $tipoCaso = !empty($input['tipo_caso']) ? trim($input['tipo_caso']) : 'adopcion_directa';
+        if ($tipoCaso === 'maltrato' || $tipoCaso === 'presunto_maltrato') {
+            $tipoCaso = 'maltrato';
+            $estadoInicial = 'En evaluación';
+        }
         $fechaLimiteRevision = ($tipoCaso === 'encontrado' || $estadoInicial === 'Buscando propietario') ? date('Y-m-d H:i:s', strtotime('+30 days')) : null;
 
         if ($hasAnimales) {
@@ -334,6 +338,19 @@ switch ($method) {
                     $stmtHInit->bind_param("isis", $insertId, $estadoInicial, $usuario_id);
                     $stmtHInit->execute();
                     $stmtHInit->close();
+                }
+
+                // Si es un caso de maltrato, registrar también en tabla denuncias
+                if ($tipoCaso === 'maltrato') {
+                    $checkDenuncias = $conexion->query("SHOW TABLES LIKE 'denuncias'");
+                    if ($checkDenuncias && $checkDenuncias->num_rows > 0) {
+                        $stmtD = $conexion->prepare("INSERT INTO denuncias (usuario_id, tipo, descripcion, ubicacion, foto, es_anonima, estado) VALUES (?, 'Presunto Maltrato Animal', ?, ?, ?, 0, 'pendiente')");
+                        if ($stmtD) {
+                            $stmtD->bind_param("isss", $usuario_id, $descripcion, $ubicacion, $imagen);
+                            $stmtD->execute();
+                            $stmtD->close();
+                        }
+                    }
                 }
             } else {
                 echo json_encode(["exito" => false, "mensaje" => "Error MySQL (animales): " . $stmt->error]);
@@ -446,6 +463,9 @@ switch ($method) {
         $imagen = isset($input['imagen']) ? trim($input['imagen']) : (isset($input['foto']) ? trim($input['foto']) : '');
         $estadoNuevo = !empty($input['estado']) ? trim($input['estado']) : ($animalExistente['estado'] ?? 'Disponible para adopción');
         $tipoCasoNuevo = !empty($input['tipo_caso']) ? trim($input['tipo_caso']) : ($animalExistente['tipo_caso'] ?? 'adopcion_directa');
+        if ($tipoCasoNuevo === 'presunto_maltrato') {
+            $tipoCasoNuevo = 'maltrato';
+        }
 
         // Si la imagen viene en base64, guardarla como archivo físico
         if (!empty($imagen) && preg_match('/^data:image\/(\w+);base64,/', $imagen, $matches)) {

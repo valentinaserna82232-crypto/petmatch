@@ -279,6 +279,8 @@ export class RevisionCasoModalComponent implements OnInit {
       case 'encontrado': return 'Animal Encontrado (Búsqueda de propietario)';
       case 'perdido': return 'Animal Perdido (Reporte de Propietario)';
       case 'presunto_abandono': return 'Presunto Abandono (En Evaluación)';
+      case 'maltrato':
+      case 'presunto_maltrato': return 'Presunto Maltrato Animal (En Evaluación)';
       default: return 'Adopción Directa';
     }
   }

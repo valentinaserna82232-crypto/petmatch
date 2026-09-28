@@ -70,8 +70,17 @@ import { RevisionCasoModalComponent } from '../revision-caso-modal/revision-caso
           </div>
         </div>
 
+        <!-- ALERTA SI ES CASO DE PRESUNTO MALTRATO -->
+        <div *ngIf="mascota.tipo_caso === 'maltrato' || mascota.tipo_caso === 'presunto_maltrato'" class="alert-box eval-alert" style="background: #FEF3F2; color: #B42318; border: 1px solid #FECDCA;">
+          <ion-icon name="warning-outline"></ion-icon>
+          <div>
+            <strong>Caso reportado como presunto maltrato animal</strong>
+            <p>Se encuentra en evaluación oficial por el equipo de protección animal.</p>
+          </div>
+        </div>
+
         <!-- ALERTA SI ES CASO DE PRESUNTO ABANDONO -->
-        <div *ngIf="mascota.tipo_caso === 'presunto_abandono' || mascota.estado === 'En evaluación'" class="alert-box eval-alert">
+        <div *ngIf="mascota.tipo_caso === 'presunto_abandono' || (mascota.estado === 'En evaluación' && mascota.tipo_caso !== 'maltrato' && mascota.tipo_caso !== 'presunto_maltrato')" class="alert-box eval-alert">
           <ion-icon name="alert-circle-outline"></ion-icon>
           <div>
             <strong>Caso reportado como presunto abandono</strong>
@@ -501,6 +510,8 @@ export class MascotaModalComponent implements OnInit {
       case 'encontrado': return 'Caso: Animal Encontrado';
       case 'perdido': return 'Caso: Animal Perdido';
       case 'presunto_abandono': return 'Caso: Presunto Abandono';
+      case 'maltrato':
+      case 'presunto_maltrato': return 'Caso: Presunto Maltrato Animal';
       default: return '';
     }
   }

@@ -79,7 +79,10 @@ export class InicioPage implements OnInit {
       );
     } else {
       // Reportes: Filtrar según la pestaña activa (perdido, encontrado, presunto_abandono, maltrato)
-      return this.mascotas.filter(m => m.tipo_caso === this.subSeccionReportes);
+      return this.mascotas.filter(m => 
+        m.tipo_caso === this.subSeccionReportes ||
+        (this.subSeccionReportes === 'maltrato' && (m.tipo_caso === 'presunto_maltrato' || m.tipo_caso === 'maltrato'))
+      );
     }
   }
 

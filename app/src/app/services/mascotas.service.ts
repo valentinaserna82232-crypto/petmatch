@@ -15,7 +15,7 @@ export type EstadoAnimal =
   | 'No disponible'
   | 'En evaluación';
 
-export type TipoCaso = 'adopcion_directa' | 'encontrado' | 'perdido' | 'presunto_abandono';
+export type TipoCaso = 'adopcion_directa' | 'encontrado' | 'perdido' | 'presunto_abandono' | 'maltrato' | 'presunto_maltrato';
 
 export interface HistorialEstado {
   id?: number;
@@ -63,7 +63,7 @@ export interface Avistamiento {
   ubicacion: string;
   imagen_evidencia?: string;
   es_anonimo?: boolean;
-  tipo_reporte?: 'avistamiento' | 'maltrato' | 'encontrado' | 'perdido' | 'presunto_abandono';
+  tipo_reporte?: 'avistamiento' | 'maltrato' | 'presunto_maltrato' | 'encontrado' | 'perdido' | 'presunto_abandono';
   fecha_avistamiento?: string;
   nombre_usuario?: string;
   estado?: EstadoAnimal | string;

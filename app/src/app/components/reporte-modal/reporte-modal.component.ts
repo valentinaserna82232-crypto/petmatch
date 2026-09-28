@@ -40,7 +40,7 @@ import { AuthService } from '../../services/auth.service';
             📦 Presunto Abandono
           </button>
           <button [class.active]="tipoReporte === 'maltrato'" (click)="tipoReporte = 'maltrato'" class="danger-tab">
-            <ion-icon name="warning-outline"></ion-icon> Maltrato
+            <ion-icon name="warning-outline"></ion-icon> ⚠️ Presunto Maltrato Animal
           </button>
         </div>
 
@@ -60,9 +60,33 @@ import { AuthService } from '../../services/auth.service';
             <p>El caso entrará en evaluación administrativa directa por el equipo de protección animal.</p>
           </div>
           <div *ngIf="tipoReporte === 'maltrato'">
-            <strong>Denuncia de Maltrato Animal (100% Protegida)</strong>
-            <p>Puedes enviar la evidencia de forma anónima y segura.</p>
+            <strong>⚠️ Presunto Maltrato Animal (100% Protegida)</strong>
+            <p>Puedes enviar la evidencia de forma anónima y segura. Se mantendrá bajo estricta reserva.</p>
           </div>
+        </div>
+
+        <!-- Canales de Atención Oficiales ante Maltrato -->
+        <div *ngIf="tipoReporte === 'maltrato'" class="canales-atencion-box">
+          <div class="canales-header">
+            <ion-icon name="warning-outline"></ion-icon>
+            <strong>Canales Oficiales de Orientación y Denuncia</strong>
+          </div>
+          <p class="canales-intro">PetMatch te orienta sobre las líneas y entidades correspondientes:</p>
+          <div class="canales-list">
+            <div class="canal-item">
+              <span class="canal-badge emg">🚨 Emergencia:</span>
+              <span>Línea <strong>123</strong> (Policía Nacional)</span>
+            </div>
+            <div class="canal-item">
+              <span class="canal-badge fel">⚖️ Delito / Caso Grave:</span>
+              <span>Fiscalía General — Línea <strong>122 (GELMA)</strong></span>
+            </div>
+            <div class="canal-item">
+              <span class="canal-badge mun">🐾 Protección Animal:</span>
+              <span><strong>Inspección de Policía de Protección Animal</strong></span>
+            </div>
+          </div>
+          <small class="canales-disclaimer">Nota de orientación: PetMatch no sustituye la denuncia formal ante las autoridades competentes.</small>
         </div>
 
         <div class="form-group">
@@ -206,6 +230,61 @@ import { AuthService } from '../../services/auth.service';
         background: #FEF3F2;
         color: #B42318;
       }
+    }
+    .canales-atencion-box {
+      background: #FEF3F2;
+      border: 1px solid #FECDCA;
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 16px;
+    }
+    .canales-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #B42318;
+      font-size: 0.9rem;
+      margin-bottom: 6px;
+      ion-icon { font-size: 1.3rem; }
+    }
+    .canales-intro {
+      font-size: 0.8rem;
+      color: #7A271A;
+      margin: 0 0 8px 0;
+      line-height: 1.3;
+    }
+    .canales-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .canal-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      color: #101828;
+      background: #FFFFFF;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid #FEE4E2;
+    }
+    .canal-badge {
+      font-weight: 700;
+      font-size: 0.75rem;
+      padding: 2px 6px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .canal-badge.emg { background: #FEE4E2; color: #D92D20; }
+    .canal-badge.fel { background: #FEF0C7; color: #B54708; }
+    .canal-badge.mun { background: #E0F2FE; color: #026AA2; }
+    .canales-disclaimer {
+      display: block;
+      margin-top: 8px;
+      font-size: 0.72rem;
+      color: #912018;
+      font-style: italic;
     }
     .specify-box {
       background: #E0F7FA;
@@ -430,6 +509,8 @@ export class ReporteModalComponent {
         mensajeExito = '¡Caso registrado como presunto abandono! Pasa a evaluación administrativa por el equipo de protección animal.';
       } else if (this.tipoReporte === 'perdido') {
         mensajeExito = '¡Alerta de mascota perdida registrada! La comunidad ya puede ver el reporte para ayudarte.';
+      } else if (this.tipoReporte === 'maltrato') {
+        mensajeExito = '¡Reporte de presunto maltrato registrado con éxito! Pasa a evaluación administrativa.\n\nRecuerda los canales oficiales de orientación:\n• Línea 123 (Emergencias)\n• Línea 122 GELMA (Fiscalía General)\n• Inspección de Policía de Protección Animal';
       }
 
       alert(mensajeExito);
