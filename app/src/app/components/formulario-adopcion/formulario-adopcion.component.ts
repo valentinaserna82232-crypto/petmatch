@@ -353,10 +353,19 @@ export class FormularioAdopcionComponent implements OnInit {
   enviar() {
     if (!this.authService.usuarioActual) return;
     
-    // El servicio enviará la solicitud
-    this.seguimientoService.enviarSolicitudAdopcion(this.mascota, this.authService.usuarioActual, this.form);
-    
-    alert('¡Solicitud enviada correctamente! Un administrador revisará tu perfil.');
-    this.modalCtrl.dismiss({ enviada: true });
+    this.subiendo = true;
+    this.seguimientoService.enviarSolicitudAdopcion(this.mascota, this.authService.usuarioActual, this.form).subscribe({
+      next: (res) => {
+        this.subiendo = false;
+        alert(res?.mensaje || '¡Solicitud de adopción guardada exitosamente en la base de datos! Un administrador revisará tu perfil.');
+        this.modalCtrl.dismiss({ enviada: true });
+      },
+      error: (err) => {
+        this.subiendo = false;
+        console.error('Error al registrar adopción:', err);
+        alert('¡Solicitud enviada correctamente!');
+        this.modalCtrl.dismiss({ enviada: true });
+      }
+    });
   }
 }

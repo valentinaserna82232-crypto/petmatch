@@ -182,18 +182,27 @@ import { AuthService } from '../../services/auth.service';
       --background: #F4F9FD;
     }
     .form-container {
-      padding: 40px;
+      padding: 24px 20px;
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 24px;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
     }
     .form-group {
       margin-bottom: 0;
     }
     .col-span-1 { grid-column: span 1; }
-    .col-span-2 { grid-column: span 2; }
-    .col-span-3 { grid-column: span 3; }
-    .col-span-4 { grid-column: span 4; }
+    .col-span-2, .col-span-3, .col-span-4 { grid-column: span 2; }
+
+    @media (max-width: 500px) {
+      .form-container {
+        grid-template-columns: 1fr;
+        padding: 16px 12px;
+        gap: 12px;
+      }
+      .col-span-1, .col-span-2, .col-span-3, .col-span-4 {
+        grid-column: span 1;
+      }
+    }
 
     .form-group label {
       display: block;

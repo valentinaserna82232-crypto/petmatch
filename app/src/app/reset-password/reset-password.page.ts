@@ -1,7 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { IonContent, IonHeader, IonToolbar, IonTitle, IonButton, IonIcon } from '@ionic/angular';
+import { IonContent, IonHeader, IonToolbar, IonTitle, IonIcon } from '@ionic/angular';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../services/auth.service';
 import { addIcons } from 'ionicons';
@@ -10,7 +10,7 @@ import { eyeOutline, eyeOffOutline, checkmarkCircleOutline, closeCircleOutline }
 @Component({
   selector: 'app-reset-password',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonContent, IonHeader, IonToolbar, IonTitle, IonButton, IonIcon],
+  imports: [CommonModule, FormsModule, IonContent, IonHeader, IonToolbar, IonTitle, IonIcon],
   template: `
     <ion-header class="ion-no-border">
       <ion-toolbar style="--background: #FFFFFF;">

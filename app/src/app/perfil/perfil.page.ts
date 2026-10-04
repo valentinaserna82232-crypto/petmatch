@@ -34,7 +34,8 @@ export class PerfilPage {
 
   async abrirLogin() {
     const modal = await this.modalCtrl.create({
-      component: AuthModalComponent
+      component: AuthModalComponent,
+      cssClass: 'modal-auth'
     });
     modal.onDidDismiss().then(() => {
       this.cdr.detectChanges();

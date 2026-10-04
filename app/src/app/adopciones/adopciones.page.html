@@ -21,8 +21,11 @@
       </button>
     </div>
 
-    <div class="section-title">
-      <h3>Reportes Recientes ({{ reportes.length }})</h3>
+    <div class="section-title" style="display: flex; justify-content: space-between; align-items: center;">
+      <h3>Informes Recientes ({{ reportes.length }})</h3>
+      <button class="pm-btn-primary small-btn" type="button" (click)="cargarReportes()" style="padding: 6px 12px; font-size: 0.8rem; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px;">
+        <ion-icon name="refresh-outline"></ion-icon> Consultar
+      </button>
     </div>
 
     <div class="reportes-list">

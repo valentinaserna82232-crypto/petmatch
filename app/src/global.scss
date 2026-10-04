@@ -136,16 +136,15 @@ body {
   text-transform: uppercase;
 }
 
-/* Modal Grande (CRUD y Paneles Admin) */
-.pm-large-modal {
+/* Modal Registrar Mascota */
+.modal-registrar-mascota {
   --width: 90%;
-  --max-width: 1400px;
-  --height: 90%;
-  --max-height: 90%;
-  --border-radius: 20px;
+  --max-width: 520px;
+  --height: 80vh;
+  --max-height: 86vh;
 }
 @media (max-width: 768px) {
-  .pm-large-modal {
+  .modal-registrar-mascota {
     --width: 100%;
     --height: 100%;
     --max-height: 100%;

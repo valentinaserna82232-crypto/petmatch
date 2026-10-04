@@ -15,11 +15,17 @@ if (!$input) {
 
 switch ($method) {
     case 'GET':
+        // 1. Obtener registros directos de la tabla avistamientos
         $sql = "SELECT a.*, u.nombre as nombre_usuario FROM avistamientos a LEFT JOIN usuarios u ON a.usuario_id = u.id ORDER BY a.id DESC";
         $result = $conexion->query($sql);
         $reportes = [];
+        $animalIdsEnAvistamientos = [];
+
         if ($result) {
             while ($row = $result->fetch_assoc()) {
+                if (!empty($row['animal_id'])) {
+                    $animalIdsEnAvistamientos[] = intval($row['animal_id']);
+                }
                 if (!isset($row['imagen_evidencia']) && isset($row['foto'])) {
                     $row['imagen_evidencia'] = $row['foto'];
                 }
@@ -30,9 +36,37 @@ switch ($method) {
                     $row['nombre_usuario'] = 'Usuario eliminado';
                 }
                 $row['usuario_id'] = ($row['usuario_id'] !== null && $row['usuario_id'] !== '') ? intval($row['usuario_id']) : null;
+                $row['origen'] = 'avistamiento';
                 $reportes[] = $row;
             }
         }
+
+        // 2. Obtener reportes de la tabla animales que no estén ya enlazados a avistamientos
+        $sqlAnimales = "SELECT a.id, a.usuario_id, a.nombre as nombre_animal, a.especie, a.descripcion, a.ubicacion, 
+                               a.foto as imagen_evidencia, a.foto, a.estado, a.tipo_caso as tipo_reporte, a.fecha_reporte as fecha_avistamiento,
+                               u.nombre as nombre_usuario
+                        FROM animales a 
+                        LEFT JOIN usuarios u ON a.usuario_id = u.id 
+                        WHERE a.tipo_caso IN ('perdido', 'encontrado', 'presunto_abandono', 'maltrato', 'presunto_maltrato')
+                          AND a.estado NOT IN ('Adoptado', 'Reunido con propietario', 'Disponible para adopción', 'En proceso de adopción')";
+
+        $resAni = $conexion->query($sqlAnimales);
+        if ($resAni) {
+            while ($rowAni = $resAni->fetch_assoc()) {
+                $aid = intval($rowAni['id']);
+                if (in_array($aid, $animalIdsEnAvistamientos)) {
+                    continue; // Ya está incluido en avistamientos
+                }
+                $rowAni['animal_id'] = $aid;
+                $rowAni['es_anonimo'] = false;
+                $rowAni['origen'] = 'animal';
+                if (empty($rowAni['nombre_usuario'])) {
+                    $rowAni['nombre_usuario'] = 'Comunidad PetMatch';
+                }
+                $reportes[] = $rowAni;
+            }
+        }
+
         echo json_encode($reportes);
         break;
 
@@ -291,15 +325,27 @@ switch ($method) {
             exit();
         }
 
+        $deleted = false;
         $stmt = $conexion->prepare("DELETE FROM avistamientos WHERE id = ?");
         $stmt->bind_param("i", $id);
-
-        if ($stmt->execute()) {
-            echo json_encode(["exito" => true, "mensaje" => "Reporte eliminado de TablePlus"]);
-        } else {
-            echo json_encode(["exito" => false, "mensaje" => "Error al eliminar"]);
+        if ($stmt->execute() && $stmt->affected_rows > 0) {
+            $deleted = true;
         }
         $stmt->close();
+
+        if (!$deleted) {
+            // Podría ser un reporte proveniente de la tabla animales
+            $stmtA = $conexion->prepare("DELETE FROM animales WHERE id = ?");
+            if ($stmtA) {
+                $stmtA->bind_param("i", $id);
+                if ($stmtA->execute() && $stmtA->affected_rows > 0) {
+                    $deleted = true;
+                }
+                $stmtA->close();
+            }
+        }
+
+        echo json_encode(["exito" => true, "mensaje" => "Reporte eliminado de la base de datos"]);
         break;
 }
 

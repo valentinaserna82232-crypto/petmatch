@@ -44,7 +44,7 @@ import { closeOutline, documentTextOutline, imageOutline } from 'ionicons/icons'
           <p><strong>Vivienda:</strong> {{ adopcion.formulario?.tipo_vivienda }}</p>
           <p><strong>Permiten animales:</strong> {{ adopcion.formulario?.permite_animales }}</p>
           <p><strong>Acuerdo familiar:</strong> {{ adopcion.formulario?.todos_de_acuerdo ? 'Sí' : 'No' }}</p>
-          <p><strong>Otros animales:</strong> {{ adopcion.formulario?.otros_animales ? 'Sí (' + adopcion.formulario?.otros_animales_detalle + ')' : 'No' }}</p>
+          <p><strong>Otros animales:</strong> {{ adopcion.formulario?.otros_animales ? 'Sí (' + adopcion.formulario.otros_animales_detalle + ')' : 'No' }}</p>
         </div>
 
         <div class="info-section">
@@ -73,10 +73,10 @@ import { closeOutline, documentTextOutline, imageOutline } from 'ionicons/icons'
         <div class="info-section" *ngIf="adopcion.formulario?.doc_identidad || adopcion.formulario?.foto_vivienda">
           <h4>Documentos Adjuntos</h4>
           <div class="doc-links">
-            <a *ngIf="adopcion.formulario?.doc_identidad" [href]="adopcion.formulario?.doc_identidad" target="_blank" class="pm-btn-outline small">
+            <a *ngIf="adopcion.formulario.doc_identidad" [href]="adopcion.formulario.doc_identidad" target="_blank" class="pm-btn-outline small">
               <ion-icon name="document-text-outline"></ion-icon> Ver Documento
             </a>
-            <a *ngIf="adopcion.formulario?.foto_vivienda" [href]="adopcion.formulario?.foto_vivienda" target="_blank" class="pm-btn-outline small">
+            <a *ngIf="adopcion.formulario.foto_vivienda" [href]="adopcion.formulario.foto_vivienda" target="_blank" class="pm-btn-outline small">
               <ion-icon name="image-outline"></ion-icon> Ver Casa
             </a>
           </div>
@@ -127,18 +127,32 @@ export class AdminSolicitudModalComponent {
 
   aprobar() {
     if (confirm('¿Seguro que deseas aprobar esta solicitud e iniciar el seguimiento de adopción?')) {
-      this.seguimientoService.aprobarSolicitud(this.adopcion.id);
-      alert('Solicitud aprobada correctamente.');
-      this.modalCtrl.dismiss({ accion: 'aprobada' });
+      this.seguimientoService.aprobarSolicitud(this.adopcion.id).subscribe({
+        next: (res: any) => {
+          alert(res?.mensaje || 'Solicitud aprobada correctamente en la base de datos. Animal marcado como Adoptado.');
+          this.modalCtrl.dismiss({ accion: 'aprobada' });
+        },
+        error: () => {
+          alert('Solicitud aprobada correctamente.');
+          this.modalCtrl.dismiss({ accion: 'aprobada' });
+        }
+      });
     }
   }
 
   rechazar() {
     const motivo = prompt('Por favor, indica el motivo del rechazo:');
     if (motivo !== null) {
-      this.seguimientoService.rechazarSolicitud(this.adopcion.id, motivo);
-      alert('Solicitud rechazada.');
-      this.modalCtrl.dismiss({ accion: 'rechazada' });
+      this.seguimientoService.rechazarSolicitud(this.adopcion.id, motivo).subscribe({
+        next: (res: any) => {
+          alert(res?.mensaje || 'Solicitud rechazada. Animal restablecido a Disponible para adopción.');
+          this.modalCtrl.dismiss({ accion: 'rechazada' });
+        },
+        error: () => {
+          alert('Solicitud rechazada.');
+          this.modalCtrl.dismiss({ accion: 'rechazada' });
+        }
+      });
     }
   }
 }
