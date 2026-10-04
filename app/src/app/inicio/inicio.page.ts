@@ -219,7 +219,8 @@ export class InicioPage implements OnInit {
     }
 
     const modal = await this.modalCtrl.create({
-      component: AdminCrudModalComponent
+      component: AdminCrudModalComponent,
+      cssClass: 'modal-registrar-mascota'
     });
     modal.onDidDismiss().then((res) => {
       this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
@@ -238,7 +239,8 @@ export class InicioPage implements OnInit {
 
     const modal = await this.modalCtrl.create({
       component: AdminCrudModalComponent,
-      componentProps: { mascotaExistente: mascota }
+      componentProps: { mascotaExistente: mascota },
+      cssClass: 'modal-registrar-mascota'
     });
     modal.onDidDismiss().then((res) => {
       this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);

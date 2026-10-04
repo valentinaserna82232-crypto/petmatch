@@ -28,96 +28,67 @@ import { AuthService } from '../../services/auth.service';
     <ion-content class="form-content">
       <div class="form-container">
         
-        <div class="form-group">
+        <div class="form-group col-span-2">
           <label>Nombre de la Mascota *</label>
           <input type="text" [(ngModel)]="form.nombre" placeholder="Ej: Buddy, Max, Luna..." class="pm-input" />
         </div>
 
-        <div class="form-row">
-          <div class="form-group">
-            <label>Especie *</label>
-            <select [(ngModel)]="form.especie" (change)="onEspecieChange()" class="pm-input">
-              <option value="Perro">Perro</option>
-              <option value="Gato">Gato</option>
-              <option value="Ave">Ave</option>
-              <option value="Pez">Pez</option>
-              <option value="Otro">Otro (Especificar)</option>
-            </select>
-          </div>
+        <div class="form-group col-span-1">
+          <label>Especie *</label>
+          <select [(ngModel)]="form.especie" (change)="onEspecieChange()" class="pm-input">
+            <option value="Perro">Perro</option>
+            <option value="Gato">Gato</option>
+            <option value="Ave">Ave</option>
+            <option value="Pez">Pez</option>
+            <option value="Otro">Otro (Especificar)</option>
+          </select>
+        </div>
 
-          <div class="form-group">
-            <label>Género *</label>
-            <select [(ngModel)]="form.genero" class="pm-input">
-              <option value="Macho">Macho</option>
-              <option value="Hembra">Hembra</option>
-            </select>
-          </div>
+        <div class="form-group col-span-1">
+          <label>Género *</label>
+          <select [(ngModel)]="form.genero" class="pm-input">
+            <option value="Macho">Macho</option>
+            <option value="Hembra">Hembra</option>
+          </select>
         </div>
 
         <!-- Campo Específico si selecciona 'Otro' -->
-        <div *ngIf="esOtroEspecie" class="form-group specify-box">
+        <div *ngIf="esOtroEspecie" class="form-group col-span-4 specify-box">
           <label>Especificar Tipo de Animal *</label>
           <input type="text" [(ngModel)]="especieEspecifica" placeholder="Ej: Conejo, Hámster, Tortuga, Caballo..." class="pm-input specify-input" />
         </div>
 
-        <div class="form-row">
-          <div class="form-group">
-            <label>Edad</label>
-            <input type="text" [(ngModel)]="form.edad" placeholder="Ej: 2 años, 6 meses" class="pm-input" />
-          </div>
-          <div class="form-group">
-            <label>Peso</label>
-            <input type="text" [(ngModel)]="form.peso" placeholder="Ej: 4Kg, 150g" class="pm-input" />
-          </div>
+        <div class="form-group col-span-2">
+          <label>Edad</label>
+          <input type="text" [(ngModel)]="form.edad" placeholder="Ej: 2 años, 6 meses" class="pm-input" />
+        </div>
+        <div class="form-group col-span-2">
+          <label>Peso</label>
+          <input type="text" [(ngModel)]="form.peso" placeholder="Ej: 4Kg, 150g" class="pm-input" />
         </div>
 
-        <div class="form-group">
+        <div class="form-group col-span-2">
           <label>Raza o Detalles Cortos</label>
           <input type="text" [(ngModel)]="form.raza" placeholder="Ej: Mestizo, Cavapoo, Criollo..." class="pm-input" />
         </div>
 
-        <div class="form-group">
+        <div class="form-group col-span-2">
           <label>Estado de Vacunación</label>
           <input type="text" [(ngModel)]="form.vacunado" placeholder="Ej: Vacunación completa, En proceso" class="pm-input" />
         </div>
 
-        <div class="form-group">
+        <div class="form-group col-span-2">
           <label>Ubicación / Ciudad</label>
           <input type="text" [(ngModel)]="form.ubicacion" placeholder="Ej: Rionegro, Medellín, Bogotá..." class="pm-input" />
         </div>
-
-        <!-- IMAGEN: subir desde dispositivo o pegar URL -->
-        <div class="form-group">
-          <label>Imagen de la Mascota *</label>
-
-          <!-- Previsualización -->
-          <div *ngIf="imagenPreview" class="img-preview-box">
-            <img [src]="imagenPreview" alt="Vista previa" class="img-preview" />
-            <button type="button" class="remove-img-btn" (click)="quitarImagen()">✕ Quitar</button>
-          </div>
-
-          <!-- Botón subir desde dispositivo -->
-          <div class="upload-area" (click)="fileInput.click()">
-            <ion-icon name="cloud-upload-outline"></ion-icon>
-            <span>{{ subiendoImagen ? 'Subiendo imagen...' : 'Seleccionar imagen desde el ordenador / dispositivo' }}</span>
-            <span class="upload-hint">JPG, PNG, WEBP o GIF</span>
-          </div>
-          <input #fileInput type="file" accept="image/*" style="display:none"
-                 (change)="onArchivoSeleccionado($event)" />
-
-          <!-- O pegar URL manualmente -->
-          <div class="url-separator">— o ingresa una URL —</div>
-          <input type="text" [(ngModel)]="form.imagen" placeholder="https://..." class="pm-input"
-                 (ngModelChange)="onUrlChanged($event)" />
-        </div>
-
-        <div class="form-group">
-          <label>Descripción de la Mascota *</label>
-          <textarea [(ngModel)]="form.descripcion" rows="4" placeholder="Describe la personalidad, estado de salud y condiciones del animal..." class="pm-input"></textarea>
+        
+        <div class="form-group col-span-2">
+          <label>Cuidador o Fundación Responsable</label>
+          <input type="text" [(ngModel)]="form.responsable_nombre" placeholder="Nombre de contacto o fundación" class="pm-input" />
         </div>
 
         <!-- TIPO DE CASO (Sistema de Estados) -->
-        <div class="form-group">
+        <div class="form-group col-span-4">
           <label>📋 Tipo de Caso *</label>
           <select [(ngModel)]="form.tipo_caso" (ngModelChange)="onTipoCasoChange($event)" class="pm-input">
             <option value="adopcion_directa">🏠 Adopción Directa (Animal disponible para adoptar)</option>
@@ -161,20 +132,45 @@ import { AuthService } from '../../services/auth.service';
           </div>
         </div>
 
-        <div class="form-group">
-          <label>Cuidador o Fundación Responsable</label>
-          <input type="text" [(ngModel)]="form.responsable_nombre" placeholder="Nombre de contacto o fundación" class="pm-input" />
+        <div class="form-group col-span-4">
+          <label>Descripción de la Mascota *</label>
+          <textarea [(ngModel)]="form.descripcion" rows="5" placeholder="Describe la personalidad, estado de salud y condiciones del animal..." class="pm-input"></textarea>
         </div>
 
-        <div class="form-actions">
+        <!-- IMAGEN: subir desde dispositivo o pegar URL -->
+        <div class="form-group col-span-4">
+          <label>Imagen de la Mascota *</label>
+
+          <!-- Previsualización -->
+          <div *ngIf="imagenPreview" class="img-preview-box">
+            <img [src]="imagenPreview" alt="Vista previa" class="img-preview" />
+            <button type="button" class="remove-img-btn" (click)="quitarImagen()">✕ Quitar foto</button>
+          </div>
+
+          <!-- Botón subir desde dispositivo -->
+          <div class="upload-area" (click)="fileInput.click()">
+            <ion-icon name="cloud-upload-outline"></ion-icon>
+            <span>{{ subiendoImagen ? 'Subiendo imagen...' : 'Seleccionar imagen desde el ordenador / dispositivo' }}</span>
+            <span class="upload-hint">JPG, PNG, WEBP o GIF</span>
+          </div>
+          <input #fileInput type="file" accept="image/*" style="display:none"
+                 (change)="onArchivoSeleccionado($event)" />
+
+          <!-- O pegar URL manualmente -->
+          <div class="url-separator">— o ingresa una URL —</div>
+          <input type="text" [(ngModel)]="form.imagen" placeholder="https://..." class="pm-input"
+                 (ngModelChange)="onUrlChanged($event)" />
+        </div>
+
+        <div class="form-actions col-span-4">
+          <button *ngIf="mascotaExistente" class="pm-btn-danger full-btn" (click)="eliminar()">
+            <ion-icon name="trash-outline"></ion-icon>
+            Eliminar Registro (Delete)
+          </button>
+          
           <button class="pm-btn-primary full-btn" (click)="guardar()">
             <ion-icon name="save-outline"></ion-icon>
             {{ mascotaExistente ? 'Guardar Cambios (Update)' : 'Publicar Mascota' }}
-          </button>
-          
-          <button *ngIf="mascotaExistente" class="pm-btn-danger full-btn mt-2" (click)="eliminar()">
-            <ion-icon name="trash-outline"></ion-icon>
-            Eliminar Registro (Delete)
           </button>
         </div>
 
@@ -186,21 +182,29 @@ import { AuthService } from '../../services/auth.service';
       --background: #F4F9FD;
     }
     .form-container {
-      padding: 20px;
+      padding: 40px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 24px;
     }
     .form-group {
-      margin-bottom: 16px;
+      margin-bottom: 0;
     }
+    .col-span-1 { grid-column: span 1; }
+    .col-span-2 { grid-column: span 2; }
+    .col-span-3 { grid-column: span 3; }
+    .col-span-4 { grid-column: span 4; }
+
     .form-group label {
       display: block;
-      font-size: 0.85rem;
+      font-size: 0.9rem;
       font-weight: 700;
       color: #344054;
-      margin-bottom: 6px;
+      margin-bottom: 8px;
     }
     .specify-box {
       background: #E0F7FA;
-      padding: 12px;
+      padding: 16px;
       border-radius: 14px;
     }
     .specify-input {
@@ -208,24 +212,24 @@ import { AuthService } from '../../services/auth.service';
     }
     .pm-input {
       width: 100%;
-      padding: 12px 16px;
+      padding: 14px 16px;
       border-radius: 12px;
       border: 1px solid #D0D5DD;
       background: #FFFFFF;
-      font-size: 0.95rem;
+      font-size: 1rem;
       color: #101828;
       outline: none;
     }
-    .form-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
     .form-actions {
-      margin-top: 24px;
+      display: flex;
+      gap: 16px;
+      justify-content: flex-end;
+      align-items: center;
+      margin-top: 10px;
     }
     .full-btn {
-      width: 100%;
+      padding: 16px 32px;
+      font-size: 1.05rem;
     }
     .mt-2 {
       margin-top: 12px;
@@ -238,14 +242,14 @@ import { AuthService } from '../../services/auth.service';
       gap: 6px;
       border: 2px dashed #00C2E8;
       border-radius: 14px;
-      padding: 18px 12px;
+      padding: 24px 12px;
       cursor: pointer;
       background: #F0FAFE;
       margin: 8px 0 4px;
       transition: background 0.2s;
-      ion-icon { font-size: 2rem; color: #00C2E8; }
-      span { font-size: 0.85rem; color: #344054; font-weight: 600; text-align: center; }
-      .upload-hint { font-size: 0.75rem; color: #98A2B3; font-weight: 400; }
+      ion-icon { font-size: 2.5rem; color: #00C2E8; }
+      span { font-size: 1rem; color: #344054; font-weight: 600; text-align: center; }
+      .upload-hint { font-size: 0.85rem; color: #98A2B3; font-weight: 400; }
       &:hover { background: #DFF6FD; }
     }
     .img-preview-box {
@@ -257,31 +261,31 @@ import { AuthService } from '../../services/auth.service';
     }
     .img-preview {
       width: 100%;
-      height: 160px;
+      height: 250px;
       object-fit: cover;
       display: block;
     }
     .remove-img-btn {
       position: absolute;
-      top: 8px; right: 8px;
-      background: rgba(0,0,0,0.55);
+      top: 12px; right: 12px;
+      background: rgba(0,0,0,0.65);
       color: #fff;
       border: none;
       border-radius: 8px;
-      padding: 4px 10px;
-      font-size: 0.78rem;
+      padding: 6px 14px;
+      font-size: 0.85rem;
       cursor: pointer;
     }
     .url-separator {
       text-align: center;
-      font-size: 0.75rem;
+      font-size: 0.85rem;
       color: #98A2B3;
-      margin: 8px 0 4px;
+      margin: 12px 0 6px;
     }
     .tipo-hint {
       display: block;
-      margin-top: 6px;
-      font-size: 0.78rem;
+      margin-top: 8px;
+      font-size: 0.85rem;
       color: #667085;
       font-style: italic;
     }
@@ -289,45 +293,44 @@ import { AuthService } from '../../services/auth.service';
       background: #FEF3F2;
       border: 1px solid #FECDCA;
       border-radius: 14px;
-      padding: 14px;
-      margin-top: 10px;
-      margin-bottom: 12px;
+      padding: 16px;
+      margin-top: 12px;
     }
     .canales-header {
       display: flex;
       align-items: center;
       gap: 8px;
       color: #B42318;
-      font-size: 0.9rem;
-      margin-bottom: 6px;
-      ion-icon { font-size: 1.3rem; }
+      font-size: 1rem;
+      margin-bottom: 8px;
+      ion-icon { font-size: 1.5rem; }
     }
     .canales-intro {
-      font-size: 0.8rem;
+      font-size: 0.9rem;
       color: #7A271A;
-      margin: 0 0 8px 0;
-      line-height: 1.3;
+      margin: 0 0 10px 0;
+      line-height: 1.4;
     }
     .canales-list {
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 8px;
     }
     .canal-item {
       display: flex;
       align-items: center;
-      gap: 8px;
-      font-size: 0.82rem;
+      gap: 10px;
+      font-size: 0.9rem;
       color: #101828;
       background: #FFFFFF;
-      padding: 6px 10px;
+      padding: 8px 12px;
       border-radius: 8px;
       border: 1px solid #FEE4E2;
     }
     .canal-badge {
       font-weight: 700;
-      font-size: 0.75rem;
-      padding: 2px 6px;
+      font-size: 0.8rem;
+      padding: 3px 8px;
       border-radius: 6px;
       white-space: nowrap;
     }
@@ -336,10 +339,29 @@ import { AuthService } from '../../services/auth.service';
     .canal-badge.mun { background: #E0F2FE; color: #026AA2; }
     .canales-disclaimer {
       display: block;
-      margin-top: 8px;
-      font-size: 0.72rem;
+      margin-top: 12px;
+      font-size: 0.8rem;
       color: #912018;
       font-style: italic;
+    }
+
+    /* RESPONSIVE GRID */
+    @media (max-width: 992px) {
+      .form-container {
+        grid-template-columns: repeat(2, 1fr);
+        padding: 30px;
+      }
+      .col-span-4, .col-span-3 { grid-column: span 2; }
+    }
+    @media (max-width: 768px) {
+      .form-container {
+        grid-template-columns: 1fr;
+        padding: 20px;
+        gap: 16px;
+      }
+      .col-span-1, .col-span-2, .col-span-3, .col-span-4 { grid-column: span 1; }
+      .form-actions { flex-direction: column; }
+      .form-actions button { width: 100%; }
     }
   `]
 })
