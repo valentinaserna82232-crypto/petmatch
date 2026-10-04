@@ -91,20 +91,24 @@ import { closeOutline, documentTextOutline, imageOutline } from 'ionicons/icons'
   `,
   styles: [`
     .form-content { --background: #F9FAFB; }
-    .form-wrapper { padding: 20px; }
-    .animal-info { background: white; padding: 16px; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .form-wrapper { padding: 20px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+    .animal-info { grid-column: 1 / -1; background: white; padding: 16px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
     .animal-info h3 { margin: 0 0 5px 0; color: #101828; font-weight: 800; font-size: 1.1rem; }
     .animal-info p { margin: 0; color: #475467; font-size: 0.9rem; }
-    .info-section { background: white; padding: 16px; border-radius: 12px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .info-section { background: white; padding: 16px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
     .info-section h4 { margin: 0 0 10px 0; color: #344054; border-bottom: 1px solid #EAECF0; padding-bottom: 6px; font-weight: 700; }
     .info-section p { margin: 6px 0; font-size: 0.9rem; color: #1D2939; }
     .info-section p strong { color: #667085; }
-    .doc-links { display: flex; gap: 10px; margin-top: 10px; }
-    .actions { display: flex; gap: 12px; margin-top: 24px; padding-bottom: 30px; }
+    .doc-links { display: flex; gap: 10px; margin-top: 10px; grid-column: 1 / -1; }
+    .actions { grid-column: 1 / -1; display: flex; gap: 12px; margin-top: 24px; padding-bottom: 30px; }
     .pm-btn-primary { flex: 1; padding: 14px; border: none; border-radius: 8px; font-weight: 700; color: white; cursor: pointer; }
     .pm-btn-primary.success { background: #12B76A; }
     .pm-btn-danger { flex: 1; padding: 14px; border: none; border-radius: 8px; font-weight: 700; color: white; background: #D92D20; cursor: pointer; }
     .pm-btn-outline.small { text-decoration: none; padding: 8px 12px; font-size: 0.85rem; background: white; border: 1px solid #D0D5DD; color: #344054; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; }
+    
+    @media (max-width: 768px) {
+      .form-wrapper { grid-template-columns: 1fr; }
+    }
   `]
 })
 export class AdminSolicitudModalComponent {

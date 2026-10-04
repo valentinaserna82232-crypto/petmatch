@@ -220,7 +220,7 @@ export class InicioPage implements OnInit {
 
     const modal = await this.modalCtrl.create({
       component: AdminCrudModalComponent,
-      cssClass: 'modal-registrar-mascota'
+      cssClass: 'pm-large-modal'
     });
     modal.onDidDismiss().then((res) => {
       this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
@@ -240,7 +240,7 @@ export class InicioPage implements OnInit {
     const modal = await this.modalCtrl.create({
       component: AdminCrudModalComponent,
       componentProps: { mascotaExistente: mascota },
-      cssClass: 'modal-registrar-mascota'
+      cssClass: 'pm-large-modal'
     });
     modal.onDidDismiss().then((res) => {
       this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
@@ -280,7 +280,8 @@ export class InicioPage implements OnInit {
 
     const modal = await this.modalCtrl.create({
       component: RevisionCasoModalComponent,
-      componentProps: { mascota }
+      componentProps: { mascota },
+      cssClass: 'pm-large-modal'
     });
     modal.onDidDismiss().then(() => {
       this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda, this.estadoFiltro);
@@ -325,7 +326,8 @@ export class InicioPage implements OnInit {
     }
 
     const modal = await this.modalCtrl.create({
-      component: AdminUsersModalComponent
+      component: AdminUsersModalComponent,
+      cssClass: 'pm-large-modal'
     });
     await modal.present();
   }
