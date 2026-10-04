@@ -137,9 +137,9 @@ export class AuthService {
   }
 
   public obtenerUsuarios(): Observable<Usuario[]> {
-    const ts = new Date().getTime();
-    return this.http.get<Usuario[]>(`${this.apiUrl}?action=list_users&t=${ts}`).pipe(
+    return this.http.post<Usuario[]>(this.apiUrl, { action: 'list_users' }).pipe(
       catchError((err) => {
+        const ts = new Date().getTime();
         const baseUrl = this.getBaseUrl();
         return this.http.get<Usuario[]>(`${baseUrl}/petmatch/api/usuarios.php?t=${ts}`).pipe(
           catchError((err2) => {

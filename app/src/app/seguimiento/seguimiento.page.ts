@@ -59,6 +59,21 @@ export class SeguimientoPage implements OnInit {
     }
   }
 
+  get solicitudesPendientes() {
+    return this.todasLasSolicitudes.filter(s => {
+      const isPending = s.estado_general === 'Pendiente de revisión' || s.estado_general === 'En revisión';
+      const isAlreadyApproved = this.todasLasSolicitudes.some(other => 
+        other.mascota_id === s.mascota_id && 
+        (other.estado_general === 'Aprobada' || other.estado_general === 'Seguimiento finalizado')
+      );
+      return isPending && !isAlreadyApproved;
+    });
+  }
+
+  get solicitudesProcesadas() {
+    return this.todasLasSolicitudes.filter(s => s.estado_general !== 'Pendiente de revisión' && s.estado_general !== 'En revisión');
+  }
+
   seleccionarVista(vista: 'mis-adopciones' | 'admin-solicitudes') {
     this.vistaActual = vista;
     this.cdr.detectChanges();

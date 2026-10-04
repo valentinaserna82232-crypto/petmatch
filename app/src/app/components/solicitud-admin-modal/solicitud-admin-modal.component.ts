@@ -12,7 +12,7 @@ import { closeOutline, documentTextOutline, imageOutline } from 'ionicons/icons'
   template: `
     <ion-header class="ion-no-border">
       <ion-toolbar>
-        <ion-title>Revisión de Solicitud</ion-title>
+        <ion-title>{{ adopcion.estado_general === 'Pendiente de revisión' || adopcion.estado_general === 'En revisión' ? 'Revisión de Solicitud' : 'Detalles de Adopción' }}</ion-title>
         <ion-buttons slot="end">
           <ion-button (click)="cerrar()">
             <ion-icon name="close-outline" style="font-size: 1.5rem;"></ion-icon>
@@ -82,9 +82,29 @@ import { closeOutline, documentTextOutline, imageOutline } from 'ionicons/icons'
           </div>
         </div>
 
-        <div class="actions">
+        <div class="actions" *ngIf="adopcion.estado_general === 'Pendiente de revisión' || adopcion.estado_general === 'En revisión'">
           <button class="pm-btn-danger" (click)="rechazar()">Rechazar</button>
           <button class="pm-btn-primary success" (click)="aprobar()">Aprobar Solicitud</button>
+        </div>
+
+        <div class="info-section tracking-section" *ngIf="adopcion.estado_general === 'Aprobada' || adopcion.estado_general === 'Seguimiento finalizado'">
+          <h4 style="color: #12B76A; border-bottom-color: #12B76A;">Estado del Seguimiento</h4>
+          <p *ngIf="adopcion.estado_general === 'Seguimiento finalizado'"><strong>Proceso finalizado:</strong> Historial completo.</p>
+          <div class="seguimiento-list" *ngIf="adopcion.seguimientos && adopcion.seguimientos.length > 0">
+            <div *ngFor="let s of adopcion.seguimientos" class="seguimiento-item" [ngClass]="s.estado.toLowerCase()">
+              <div class="seg-header">
+                <strong>Día {{ s.tipo }}</strong> - 
+                <span class="seg-status" *ngIf="s.estado === 'Completado'">Completado el {{ s.fecha_realizacion | date:'dd/MM/yyyy' }}</span>
+                <span class="seg-status" *ngIf="s.estado === 'Pendiente' && esSeguimientoDisponible(s)">Disponible (Pendiente por el adoptante)</span>
+                <span class="seg-status" *ngIf="s.estado === 'Pendiente' && !esSeguimientoDisponible(s)">No disponible (Se habilita el {{ s.fecha_programada | date:'dd/MM/yyyy' }})</span>
+              </div>
+              <div class="seg-details" *ngIf="s.estado === 'Completado' && s.estado_animal">
+                <p><strong>Estado reportado:</strong> {{ s.estado_animal }}</p>
+                <p *ngIf="s.comentarios"><strong>Comentarios:</strong> {{ s.comentarios }}</p>
+              </div>
+            </div>
+          </div>
+          <p *ngIf="!adopcion.seguimientos || adopcion.seguimientos.length === 0">No hay datos de seguimiento registrados.</p>
         </div>
       </div>
     </ion-content>
@@ -100,6 +120,14 @@ import { closeOutline, documentTextOutline, imageOutline } from 'ionicons/icons'
     .info-section p { margin: 6px 0; font-size: 0.9rem; color: #1D2939; }
     .info-section p strong { color: #667085; }
     .doc-links { display: flex; gap: 10px; margin-top: 10px; grid-column: 1 / -1; }
+    .tracking-section { grid-column: 1 / -1; background: #f0fdf4; border: 1px solid #bbf7d0; }
+    .seguimiento-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+    .seguimiento-item { padding: 10px; border-radius: 8px; border: 1px solid #e5e7eb; background: white; }
+    .seguimiento-item.completado { border-left: 4px solid #10b981; }
+    .seguimiento-item.pendiente { border-left: 4px solid #f59e0b; }
+    .seg-header { font-size: 0.95rem; margin-bottom: 4px; }
+    .seg-status { color: #4b5563; font-size: 0.85rem; }
+    .seg-details { background: #f9fafb; padding: 8px; border-radius: 6px; margin-top: 6px; font-size: 0.85rem; }
     .actions { grid-column: 1 / -1; display: flex; gap: 12px; margin-top: 24px; padding-bottom: 30px; }
     .pm-btn-primary { flex: 1; padding: 14px; border: none; border-radius: 8px; font-weight: 700; color: white; cursor: pointer; }
     .pm-btn-primary.success { background: #12B76A; }
@@ -119,6 +147,12 @@ export class AdminSolicitudModalComponent {
     private seguimientoService: SeguimientoService
   ) {
     addIcons({ closeOutline, documentTextOutline, imageOutline });
+  }
+
+  esSeguimientoDisponible(seguimiento: any): boolean {
+    if (seguimiento.estado === 'Completado') return false;
+    const hoyStr = new Date().toISOString().split('T')[0];
+    return hoyStr >= seguimiento.fecha_programada;
   }
 
   cerrar() {

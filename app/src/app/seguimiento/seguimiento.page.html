@@ -124,26 +124,45 @@
         <h2>No hay solicitudes en el sistema</h2>
       </div>
 
-      <div class="adopciones-list" *ngIf="todasLasSolicitudes.length > 0">
-        <div *ngFor="let solicitud of todasLasSolicitudes" class="adopcion-card">
-          <div class="card-header">
-            <img [src]="solicitud.mascota.imagen" class="pet-img" alt="Mascota">
-            <div class="header-info">
-              <h3 class="pet-name">{{ solicitud.mascota.nombre }}</h3>
-              <p class="adopt-date">De: {{ solicitud.formulario?.nombres || 'Usuario' }}</p>
-              <ion-badge [color]="getColorEstado(solicitud.estado_general)">
-                {{ solicitud.estado_general }}
-              </ion-badge>
+      <div *ngIf="solicitudesPendientes.length > 0">
+        <h3 style="margin: 20px 16px 10px; font-weight: 800; color: #101828;">Solicitudes Pendientes</h3>
+        <div class="adopciones-list">
+          <div *ngFor="let solicitud of solicitudesPendientes" class="adopcion-card">
+            <div class="card-header">
+              <img [src]="solicitud.mascota.imagen" class="pet-img" alt="Mascota">
+              <div class="header-info">
+                <h3 class="pet-name">{{ solicitud.mascota.nombre }}</h3>
+                <p class="adopt-date">De: {{ solicitud.formulario?.nombres || 'Usuario' }}</p>
+                <ion-badge [color]="getColorEstado(solicitud.estado_general)">
+                  {{ solicitud.estado_general }}
+                </ion-badge>
+              </div>
             </div>
+            <button class="pm-btn-outline full-btn mt-2" (click)="revisarSolicitudAdmin(solicitud)">
+              Revisar Solicitud
+            </button>
           </div>
+        </div>
+      </div>
 
-          <button class="pm-btn-outline full-btn mt-2" *ngIf="solicitud.estado_general === 'Pendiente de revisión'" (click)="revisarSolicitudAdmin(solicitud)">
-            Revisar Solicitud
-          </button>
-          <button class="pm-btn-outline full-btn mt-2" *ngIf="solicitud.estado_general !== 'Pendiente de revisión'" (click)="revisarSolicitudAdmin(solicitud)">
-            Ver Detalles de Solicitud
-          </button>
-
+      <div *ngIf="solicitudesProcesadas.length > 0">
+        <h3 style="margin: 30px 16px 10px; font-weight: 800; color: #101828;">Solicitudes Procesadas (Historial)</h3>
+        <div class="adopciones-list">
+          <div *ngFor="let solicitud of solicitudesProcesadas" class="adopcion-card">
+            <div class="card-header">
+              <img [src]="solicitud.mascota.imagen" class="pet-img" alt="Mascota">
+              <div class="header-info">
+                <h3 class="pet-name">{{ solicitud.mascota.nombre }}</h3>
+                <p class="adopt-date">De: {{ solicitud.formulario?.nombres || 'Usuario' }}</p>
+                <ion-badge [color]="getColorEstado(solicitud.estado_general)">
+                  {{ solicitud.estado_general }}
+                </ion-badge>
+              </div>
+            </div>
+            <button class="pm-btn-outline full-btn mt-2" (click)="revisarSolicitudAdmin(solicitud)">
+              Ver Detalles de Solicitud
+            </button>
+          </div>
         </div>
       </div>
     </ng-container>
