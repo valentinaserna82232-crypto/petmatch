@@ -21,7 +21,24 @@ if (!$data) {
 }
 
 $action = isset($_GET['action']) ? $_GET['action'] : (isset($data['action']) ? $data['action'] : 'login');
-$PIN_ADMIN = "1234";
+$PIN_ADMIN = (string)env('ADMIN_PIN', '1234');
+$ADMIN_TOKEN_SECRET = (string)env('ADMIN_TOKEN_SECRET', hash('sha256', __FILE__ . $PIN_ADMIN));
+$ADMIN_TOKEN_TTL = 12 * 3600; // 12 horas
+
+// Genera un token firmado (HMAC) que prueba que el administrador validó su PIN en el backend
+function generarTokenAdmin($userId, $secret, $ttl) {
+    $payload = intval($userId) . '.' . (time() + $ttl);
+    return $payload . '.' . hash_hmac('sha256', $payload, $secret);
+}
+
+// Verifica firma y expiración del token de administrador
+function tokenAdminValido($token, $userId, $secret) {
+    $partes = explode('.', (string)$token);
+    if (count($partes) !== 3) return false;
+    list($id, $exp, $firma) = $partes;
+    if (intval($id) !== intval($userId) || intval($exp) < time()) return false;
+    return hash_equals(hash_hmac('sha256', $id . '.' . $exp, $secret), $firma);
+}
 
 $conexion->query("CREATE TABLE IF NOT EXISTS recuperacion_tokens (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -54,10 +71,7 @@ switch ($action) {
             exit();
         }
 
-        if (($rolSolicitado === 'admin' || $rolSolicitado === 'administrador') && !empty($pinIngresado) && $pinIngresado !== $PIN_ADMIN) {
-            echo json_encode(["exito" => false, "mensaje" => "PIN de seguridad Administrador incorrecto"]);
-            exit();
-        }
+        $solicitaAccesoAdmin = ($rolSolicitado === 'admin' || $rolSolicitado === 'administrador');
 
         $stmt = $conexion->prepare("SELECT id, nombre, apellido, correo, telefono, ciudad, rol, contrasena FROM usuarios WHERE correo = ? OR nombre = ? OR CONCAT(nombre, ' ', apellido) = ?");
         $stmt->bind_param("sss", $correo, $correo, $correo);
@@ -76,7 +90,34 @@ switch ($action) {
                     $rehashStmt->close();
                 }
                 $rolNormalizado = ($row['rol'] === 'administrador' || $row['rol'] === 'admin') ? 'admin' : 'usuario';
+
+                $tokenAdmin = null;
+                if ($rolNormalizado === 'admin') {
+                    // Una cuenta administradora NUNCA obtiene sesión de usuario normal.
+                    if (!$solicitaAccesoAdmin || $pinIngresado === '') {
+                        echo json_encode([
+                            "exito" => false,
+                            "requiere_pin" => true,
+                            "mensaje" => "Esta cuenta es de administrador. Ingresa tu PIN de seguridad para continuar."
+                        ]);
+                        $stmt->close();
+                        break;
+                    }
+                    if (!hash_equals($PIN_ADMIN, $pinIngresado)) {
+                        echo json_encode(["exito" => false, "requiere_pin" => true, "mensaje" => "PIN de seguridad Administrador incorrecto"]);
+                        $stmt->close();
+                        break;
+                    }
+                    $tokenAdmin = generarTokenAdmin($row['id'], $ADMIN_TOKEN_SECRET, $ADMIN_TOKEN_TTL);
+                } elseif ($solicitaAccesoAdmin && $pinIngresado !== '' && !hash_equals($PIN_ADMIN, $pinIngresado)) {
+                    // Comportamiento previo para cuentas normales que eligen la pestaña Administrador
+                    echo json_encode(["exito" => false, "mensaje" => "PIN de seguridad Administrador incorrecto"]);
+                    $stmt->close();
+                    break;
+                }
+
                 echo json_encode([
+                    "admin_token" => $tokenAdmin,
                     "exito" => true,
                     "usuario" => [
                         "id" => $row['id'],
@@ -138,6 +179,7 @@ switch ($action) {
         if ($stmt->execute()) {
             $id = $stmt->insert_id;
             echo json_encode([
+                "admin_token" => ($rolDB === 'administrador') ? generarTokenAdmin($id, $ADMIN_TOKEN_SECRET, $ADMIN_TOKEN_TTL) : null,
                 "exito" => true,
                 "usuario" => [
                     "id" => $id,
@@ -243,6 +285,22 @@ switch ($action) {
             echo json_encode(["exito" => false, "mensaje" => "No se pudo actualizar la contraseña."]);
         }
         $updStmt->close();
+        break;
+
+    case 'verify_admin':
+        // Verifica que la sesión administrativa fue obtenida validando el PIN en el backend
+        $user_id = isset($data['user_id']) ? intval($data['user_id']) : 0;
+        $token = isset($data['admin_token']) ? (string)$data['admin_token'] : '';
+        $valido = false;
+        if ($user_id > 0 && tokenAdminValido($token, $user_id, $ADMIN_TOKEN_SECRET)) {
+            $stmtV = $conexion->prepare("SELECT rol FROM usuarios WHERE id = ?");
+            $stmtV->bind_param("i", $user_id);
+            $stmtV->execute();
+            $rowV = $stmtV->get_result()->fetch_assoc();
+            $stmtV->close();
+            $valido = $rowV && ($rowV['rol'] === 'administrador' || $rowV['rol'] === 'admin');
+        }
+        echo json_encode(["valido" => $valido]);
         break;
 
     case 'estadisticas':

@@ -346,16 +346,16 @@ export class AuthModalComponent {
       return;
     }
 
-    if (this.rolSeleccionado === 'admin' && this.pinAdmin.trim() !== '1234') {
-      this.errorMensaje = 'El PIN de Administrador es incorrecto.';
-      return;
-    }
-
     if (this.esLogin) {
       this.authService.login(this.correo, this.contrasena, this.rolSeleccionado, this.pinAdmin).subscribe(res => {
         if (res.exito) {
           this.errorMensaje = '';
           this.modalCtrl.dismiss();
+        } else if (res.requiere_pin) {
+          // Cuenta de administrador: se redirige al inicio de sesión de Administrador para pedir el PIN
+          this.rolSeleccionado = 'admin';
+          this.pinAdmin = '';
+          this.errorMensaje = res.mensaje || 'Esta cuenta es de administrador. Ingresa tu PIN de seguridad.';
         } else {
           this.errorMensaje = res.mensaje || 'Las credenciales son incorrectas.';
         }
