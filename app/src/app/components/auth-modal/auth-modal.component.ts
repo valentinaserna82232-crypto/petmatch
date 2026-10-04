@@ -35,15 +35,6 @@ import { AuthService } from '../../services/auth.service';
           </button>
         </div>
 
-        <!-- Alerta de Administrador que requiere PIN -->
-        <div *ngIf="rolSeleccionado === 'admin'" class="pin-alert">
-          <ion-icon name="key-outline"></ion-icon>
-          <div>
-            <strong>Acceso Administrador Protegido</strong>
-            <p>Se requiere el PIN de Seguridad de Administrador otorgado por la institución (PIN demo: <strong>1234</strong>).</p>
-          </div>
-        </div>
-
         <!-- FORMULARIO DE REGISTRO COMPLETO -->
         <ng-container *ngIf="!esLogin">
           <div class="form-row">
@@ -91,7 +82,7 @@ import { AuthService } from '../../services/auth.service';
           <label class="pin-label">
             <ion-icon name="lock-closed-outline"></ion-icon> PIN de Seguridad Administrador *
           </label>
-          <input type="password" [(ngModel)]="pinAdmin" placeholder="Ingresa el PIN (Ej: 1234)" class="pm-input pin-input" />
+          <input type="password" [(ngModel)]="pinAdmin" placeholder="pin de 4 numeros" class="pm-input pin-input" />
         </div>
 
         <div *ngIf="errorMensaje" class="auth-error" role="alert">{{ errorMensaje }}</div>
