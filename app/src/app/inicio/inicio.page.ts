@@ -72,16 +72,17 @@ export class InicioPage implements OnInit {
 
   get mascotasFiltradas() {
     if (this.seccionPrincipal === 'adopciones') {
-      // Adopciones: Mostrar SOLAMENTE los que explícitamente están disponibles para adopción
+      // Adopciones: Mostrar todos los que explícitamente están disponibles para adopción (independientemente de su tipo de caso original)
       return this.mascotas.filter(m => 
-        (m.estado === 'Disponible para adopción' || m.estado === 'En proceso de adopción') && 
-        (m.tipo_caso === 'adopcion_directa' || !m.tipo_caso)
+        (m.estado === 'Disponible para adopción' || m.estado === 'En proceso de adopción')
       );
     } else {
       // Reportes: Filtrar según la pestaña activa (perdido, encontrado, presunto_abandono, maltrato)
+      // y EXCLUIR a los que ya pasaron a adopción para que no queden duplicados.
       return this.mascotas.filter(m => 
-        m.tipo_caso === this.subSeccionReportes ||
-        (this.subSeccionReportes === 'maltrato' && (m.tipo_caso === 'presunto_maltrato' || m.tipo_caso === 'maltrato'))
+        (m.tipo_caso === this.subSeccionReportes ||
+        (this.subSeccionReportes === 'maltrato' && (m.tipo_caso === 'presunto_maltrato' || m.tipo_caso === 'maltrato')))
+        && (m.estado !== 'Disponible para adopción' && m.estado !== 'En proceso de adopción')
       );
     }
   }

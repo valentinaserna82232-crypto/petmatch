@@ -183,12 +183,19 @@ export class SeguimientoService {
   public guardarReporteSeguimiento(adopcionId: number, seguimientoId: number, datosFormulario: any) {
     const adopciones = this.adopcionesSubject.value;
     const adopcion = adopciones.find(a => a.id === adopcionId);
-    if (!adopcion) return;
+    if (!adopcion) return false;
 
     const seguimiento = adopcion.seguimientos.find(s => s.id === seguimientoId);
-    if (!seguimiento) return;
+    if (!seguimiento) return false;
 
-    seguimiento.fecha_realizacion = new Date().toISOString().split('T')[0];
+    // Validación en el backend: rechazar si se intenta enviar antes de tiempo
+    const hoyStr = new Date().toISOString().split('T')[0];
+    if (hoyStr < seguimiento.fecha_programada) {
+      console.error('Intento de guardar seguimiento antes de la fecha programada.');
+      return false; // Rechazar guardado
+    }
+
+    seguimiento.fecha_realizacion = hoyStr;
     seguimiento.estado = 'Completado';
     seguimiento.estado_animal = datosFormulario.estado_animal;
     seguimiento.respuestas = datosFormulario.respuestas;
@@ -201,5 +208,6 @@ export class SeguimientoService {
     }
 
     this.guardarAdopciones(adopciones);
+    return true;
   }
 }

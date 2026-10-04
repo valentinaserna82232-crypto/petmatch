@@ -80,13 +80,25 @@
             <div class="action-section">
               <ng-container *ngIf="adopcion.estado_general !== 'Seguimiento finalizado'">
                 <div *ngIf="obtenerProximoSeguimiento(adopcion) as proximo">
-                  <div class="next-alert">
-                    <ion-icon name="calendar-outline"></ion-icon>
-                    <span>Próximo seguimiento: <strong>{{ proximo.fecha_programada | date:'dd/MM/yyyy' }}</strong></span>
-                  </div>
-                  <button class="pm-btn-primary full-btn" (click)="abrirFormulario(adopcion, proximo)">
-                    Llenar Formulario Día {{ proximo.tipo }}
-                  </button>
+                  <ng-container *ngIf="esSeguimientoDisponible(proximo); else noDisponible">
+                    <div class="next-alert" style="background: #E8F5E9; border-color: #81C784; color: #2E7D32;">
+                      <ion-icon name="checkmark-circle-outline"></ion-icon>
+                      <span>✅ Seguimiento de {{ proximo.tipo }} días<br><strong>Seguimiento disponible</strong></span>
+                    </div>
+                    <button class="pm-btn-primary full-btn" (click)="abrirFormulario(adopcion, proximo)">
+                      Realizar seguimiento
+                    </button>
+                  </ng-container>
+
+                  <ng-template #noDisponible>
+                    <div class="next-alert" style="background: #F5F5F5; border-color: #E0E0E0; color: #757575;">
+                      <ion-icon name="lock-closed-outline"></ion-icon>
+                      <span>🔒 Seguimiento de {{ proximo.tipo }} días<br><strong>Disponible a partir del {{ proximo.fecha_programada | date:'dd/MM/yyyy' }}</strong></span>
+                    </div>
+                    <button class="pm-btn-primary full-btn" style="opacity: 0.5; cursor: not-allowed;" (click)="$event.preventDefault()" disabled>
+                      Formulario bloqueado
+                    </button>
+                  </ng-template>
                 </div>
               </ng-container>
 

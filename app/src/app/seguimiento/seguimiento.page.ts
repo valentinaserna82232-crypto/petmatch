@@ -5,7 +5,7 @@ import { IonHeader, IonToolbar, IonTitle, IonContent, IonCard, IonCardHeader, Io
 import { SeguimientoService, Adopcion, Seguimiento } from '../services/seguimiento.service';
 import { AuthService } from '../services/auth.service';
 import { addIcons } from 'ionicons';
-import { calendarOutline, checkmarkCircleOutline, ellipseOutline, alertCircleOutline, timeOutline, closeCircleOutline } from 'ionicons/icons';
+import { calendarOutline, checkmarkCircleOutline, ellipseOutline, alertCircleOutline, timeOutline, closeCircleOutline, lockClosedOutline } from 'ionicons/icons';
 import { SeguimientoModalComponent } from '../components/seguimiento-modal/seguimiento-modal.component';
 import { AdminSolicitudModalComponent } from '../components/solicitud-admin-modal/solicitud-admin-modal.component';
 
@@ -26,7 +26,7 @@ export class SeguimientoPage implements OnInit {
     public authService: AuthService,
     private modalCtrl: ModalController
   ) {
-    addIcons({ calendarOutline, checkmarkCircleOutline, ellipseOutline, alertCircleOutline, timeOutline, closeCircleOutline });
+    addIcons({ calendarOutline, checkmarkCircleOutline, ellipseOutline, alertCircleOutline, timeOutline, closeCircleOutline, lockClosedOutline });
   }
 
   ngOnInit() {
@@ -69,7 +69,18 @@ export class SeguimientoPage implements OnInit {
     return adopcion.seguimientos?.find(s => s.estado === 'Pendiente');
   }
 
+  esSeguimientoDisponible(seguimiento: Seguimiento): boolean {
+    if (seguimiento.estado === 'Completado') return false;
+    const hoyStr = new Date().toISOString().split('T')[0];
+    return hoyStr >= seguimiento.fecha_programada;
+  }
+
   async abrirFormulario(adopcion: Adopcion, seguimiento: Seguimiento) {
+    if (!this.esSeguimientoDisponible(seguimiento)) {
+      alert(`Este seguimiento estará disponible a partir del ${seguimiento.fecha_programada}.`);
+      return;
+    }
+
     const modal = await this.modalCtrl.create({
       component: SeguimientoModalComponent,
       componentProps: { adopcion, seguimiento }
