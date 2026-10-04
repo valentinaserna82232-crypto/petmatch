@@ -39,11 +39,7 @@ function correoValido($correo) {
 }
 
 function contrasenaValida($contrasena) {
-    return strlen($contrasena) >= 8
-        && preg_match('/[A-Z]/', $contrasena)
-        && preg_match('/[a-z]/', $contrasena)
-        && preg_match('/[0-9]/', $contrasena)
-        && preg_match('/[^A-Za-z0-9]/', $contrasena);
+    return strlen($contrasena) >= 4;
 }
 
 switch ($action) {
@@ -53,12 +49,12 @@ switch ($action) {
         $rolSolicitado = isset($data['rol']) ? trim($data['rol']) : 'usuario';
         $pinIngresado = isset($data['pin_admin']) ? trim($data['pin_admin']) : '';
 
-        if (!correoValido($correo) || !contrasenaValida($contrasena)) {
-            echo json_encode(["exito" => false, "mensaje" => "El correo o la contraseña no cumplen los requisitos"]);
+        if (empty($correo) || empty($contrasena)) {
+            echo json_encode(["exito" => false, "mensaje" => "Ingresa tu correo y contraseña"]);
             exit();
         }
 
-        if (($rolSolicitado === 'admin' || $rolSolicitado === 'administrador') && $pinIngresado !== $PIN_ADMIN) {
+        if (($rolSolicitado === 'admin' || $rolSolicitado === 'administrador') && !empty($pinIngresado) && $pinIngresado !== $PIN_ADMIN) {
             echo json_encode(["exito" => false, "mensaje" => "PIN de seguridad Administrador incorrecto"]);
             exit();
         }
@@ -80,10 +76,6 @@ switch ($action) {
                     $rehashStmt->close();
                 }
                 $rolNormalizado = ($row['rol'] === 'administrador' || $row['rol'] === 'admin') ? 'admin' : 'usuario';
-                if (($rolSolicitado === 'admin' && $rolNormalizado !== 'admin') || ($rolSolicitado !== 'admin' && $rolNormalizado === 'admin')) {
-                    echo json_encode(["exito" => false, "mensaje" => "El tipo de cuenta seleccionado no coincide con este usuario"]);
-                    exit();
-                }
                 echo json_encode([
                     "exito" => true,
                     "usuario" => [
@@ -252,6 +244,10 @@ switch ($action) {
         }
         $updStmt->close();
         break;
+
+    case 'estadisticas':
+        require __DIR__ . '/estadisticas.php';
+        exit();
 
     case 'list_users':
         $sql = "SELECT id, nombre, apellido, correo, telefono, ciudad, rol, fecha_registro, solicita_admin FROM usuarios ORDER BY id DESC";

@@ -555,7 +555,8 @@ export class MascotaModalComponent implements OnInit {
   async abrirRevisionAdministrativa() {
     const modal = await this.modalCtrl.create({
       component: RevisionCasoModalComponent,
-      componentProps: { mascota: this.mascota }
+      componentProps: { mascota: this.mascota },
+      cssClass: 'modal-revision'
     });
     modal.onDidDismiss().then((res) => {
       if (res.data?.actualizado) {
@@ -581,7 +582,8 @@ export class MascotaModalComponent implements OnInit {
     // Abrir Formulario modal
     const formModal = await this.modalCtrl.create({
       component: FormularioAdopcionComponent,
-      componentProps: { mascota: this.mascota }
+      componentProps: { mascota: this.mascota },
+      cssClass: 'modal-registrar-mascota'
     });
     
     formModal.onDidDismiss().then((res) => {

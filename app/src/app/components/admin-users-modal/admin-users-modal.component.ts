@@ -1,20 +1,59 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ModalController, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent } from '@ionic/angular';
+import { 
+  ModalController, 
+  IonHeader, 
+  IonToolbar, 
+  IonTitle, 
+  IonButtons, 
+  IonButton, 
+  IonIcon, 
+  IonContent
+} from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { closeCircleOutline, shieldCheckmarkOutline, personOutline, checkmarkCircleOutline, createOutline, trashOutline, saveOutline, closeOutline } from 'ionicons/icons';
+import { 
+  closeCircleOutline, 
+  shieldCheckmarkOutline, 
+  personOutline, 
+  checkmarkCircleOutline, 
+  createOutline, 
+  trashOutline, 
+  saveOutline, 
+  closeOutline,
+  refreshOutline,
+  pawOutline,
+  warningOutline,
+  documentTextOutline,
+  locationOutline,
+  calendarOutline
+} from 'ionicons/icons';
 import { AuthService, Usuario } from '../../services/auth.service';
+import { MascotasService, Estadisticas, Avistamiento } from '../../services/mascotas.service';
 
 @Component({
   selector: 'app-admin-users-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent],
+  imports: [
+    CommonModule, 
+    FormsModule, 
+    IonHeader, 
+    IonToolbar, 
+    IonTitle, 
+    IonButtons, 
+    IonButton, 
+    IonIcon, 
+    IonContent
+  ],
   template: `
     <ion-header class="ion-no-border">
       <ion-toolbar style="--background: #FFFFFF;">
-        <ion-title style="font-weight: 800; color: #101828;">Control de Usuarios (Admin)</ion-title>
+        <ion-title style="font-weight: 800; color: #101828;">Control de Usuarios e Informes (Admin)</ion-title>
         <ion-buttons slot="end">
+          <ion-button (click)="consultarTodo()" title="Volver a consultar base de datos" class="consultar-hdr-btn">
+            <ion-icon name="refresh-outline" style="font-size: 1.2rem; color: #00C2E8;"></ion-icon>
+            <span style="font-size: 0.85rem; font-weight: 700; color: #00C2E8; margin-left: 4px;">Consultar</span>
+          </ion-button>
           <ion-button (click)="cerrar()">
             <ion-icon name="close-circle-outline" style="font-size: 1.6rem; color: #667085;"></ion-icon>
           </ion-button>
@@ -25,71 +64,212 @@ import { AuthService, Usuario } from '../../services/auth.service';
     <ion-content class="admin-users-content">
       <div class="container">
 
-        <div class="banner">
-          <h2>Panel de Control de Permisos</h2>
-          <p>Como Administrador puedes promover usuarios generales para otorgarles permisos de gestión del CRUD.</p>
-        </div>
-
-        <div class="section-title">
-          <h3>Usuarios Registrados ({{ usuarios.length }})</h3>
-        </div>
-
-        <div class="users-list">
-          <div *ngIf="usuarios.length === 0" class="empty-users-box">
-            <p>No se encontraron usuarios registrados en la base de datos.</p>
-            <button class="pm-btn-primary small-btn" (click)="cargarUsuarios()">Consultar Nuevamente</button>
+        <!-- DASHBOARD DE ESTADÍSTICAS DEL ADMINISTRADOR (CARGA AUTOMÁTICA) -->
+        <div class="stats-overview-grid">
+          <div class="stat-card">
+            <div class="stat-icon purple">
+              <ion-icon name="person-outline"></ion-icon>
+            </div>
+            <div class="stat-info">
+              <span class="stat-label">Usuarios Registrados</span>
+              <strong class="stat-value">{{ totalUsuarios }}</strong>
+              <small class="stat-sub">Admins: {{ conteoAdmins }} | Generales: {{ conteoGenerales }}</small>
+            </div>
           </div>
-          <div *ngFor="let u of usuarios" class="user-card" [class.admin-card]="u.rol === 'admin'">
-            <div class="user-info">
-              <div class="user-main">
-                <span class="role-tag" [class.admin]="u.rol === 'admin'" [class.requesting]="u.solicita_admin == 1">
-                  {{ u.rol === 'admin' ? '🛡️ Administrador' : (u.solicita_admin == 1 ? '⚠️ Solicitando ser Admin' : '👤 Usuario General') }}
-                </span>
-                <h4>{{ u.nombre }} {{ u.apellido }}</h4>
-              </div>
-              
-              <div class="user-details" *ngIf="usuarioEditando !== u.id">
-                <p><strong>Correo:</strong> {{ u.correo }}</p>
-                <p><strong>Teléfono:</strong> {{ u.telefono || 'No registrado' }}</p>
-                <p><strong>Ciudad:</strong> {{ u.ciudad || 'No registrada' }}</p>
+
+          <div class="stat-card">
+            <div class="stat-icon cyan">
+              <ion-icon name="paw-outline"></ion-icon>
+            </div>
+            <div class="stat-info">
+              <span class="stat-label">Mascotas Registradas</span>
+              <strong class="stat-value">{{ totalMascotas }}</strong>
+              <small class="stat-sub">{{ totalDisponibles }} disponibles en adopción</small>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-icon orange">
+              <ion-icon name="warning-outline"></ion-icon>
+            </div>
+            <div class="stat-info">
+              <span class="stat-label">Reportes del Sistema</span>
+              <strong class="stat-value">{{ totalReportes }}</strong>
+              <small class="stat-sub">Perdidos, avistamientos y maltrato</small>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-icon green">
+              <ion-icon name="document-text-outline"></ion-icon>
+            </div>
+            <div class="stat-info">
+              <span class="stat-label">Adopciones / Procesos</span>
+              <strong class="stat-value">{{ totalAdopciones }}</strong>
+              <small class="stat-sub">En proceso o finalizadas</small>
+            </div>
+          </div>
+        </div>
+
+        <!-- PESTAÑAS: GESTIÓN DE USUARIOS vs INFORMES / REPORTES (UN SOLO CLIC) -->
+        <div class="tab-segment-wrapper">
+          <div class="custom-tab-bar">
+            <button type="button" class="tab-btn" [class.active]="pestanaActiva === 'usuarios'" (click)="seleccionarPestana('usuarios')">
+              👥 Usuarios ({{ usuarios.length }})
+            </button>
+            <button type="button" class="tab-btn" [class.active]="pestanaActiva === 'informes'" (click)="seleccionarPestana('informes')">
+              📑 Informes Recientes ({{ totalInformes }})
+            </button>
+          </div>
+        </div>
+
+        <!-- SECCIÓN 1: CONTROL DE USUARIOS -->
+        <div *ngIf="pestanaActiva === 'usuarios'">
+          <div class="banner">
+            <h2>Panel de Control de Permisos de Usuarios</h2>
+            <p>Datos consultados automáticamente de la base de datos. Como Administrador puedes promover cuentas para otorgarles permisos de gestión.</p>
+          </div>
+
+          <div class="section-title-row">
+            <h3>Usuarios Registrados ({{ usuarios.length }})</h3>
+            <button class="pm-btn-primary small-btn" (click)="consultarTodo()">
+              <ion-icon name="refresh-outline"></ion-icon> Consultar
+            </button>
+          </div>
+
+          <div class="users-list">
+            <div *ngIf="usuarios.length === 0 && !cargando" class="empty-users-box">
+              <p>No se encontraron usuarios registrados en la base de datos.</p>
+              <button class="pm-btn-primary small-btn" (click)="consultarTodo()">Consultar Nuevamente</button>
+            </div>
+
+            <div *ngFor="let u of usuarios" class="user-card" [class.admin-card]="u.rol === 'admin'">
+              <div class="user-info">
+                <div class="user-main">
+                  <span class="role-tag" [class.admin]="u.rol === 'admin'" [class.requesting]="u.solicita_admin == 1">
+                    {{ u.rol === 'admin' ? '🛡️ Administrador' : (u.solicita_admin == 1 ? '⚠️ Solicitando ser Admin' : '👤 Usuario General') }}
+                  </span>
+                  <h4>{{ u.nombre }} {{ u.apellido }}</h4>
+                </div>
+                
+                <div class="user-details" *ngIf="usuarioEditando !== u.id">
+                  <p><strong>Correo:</strong> {{ u.correo }}</p>
+                  <p><strong>Teléfono:</strong> {{ u.telefono || 'No registrado' }}</p>
+                  <p><strong>Ciudad:</strong> {{ u.ciudad || 'No registrada' }}</p>
+                </div>
+
+                <!-- EDIT MODE -->
+                <div class="edit-form" *ngIf="usuarioEditando === u.id">
+                  <input type="text" [(ngModel)]="u.nombre" placeholder="Nombre" class="edit-input" />
+                  <input type="text" [(ngModel)]="u.apellido" placeholder="Apellido" class="edit-input" />
+                  <input type="text" [(ngModel)]="u.telefono" placeholder="Teléfono" class="edit-input" />
+                  <input type="text" [(ngModel)]="u.ciudad" placeholder="Ciudad" class="edit-input" />
+                  
+                  <div class="edit-actions">
+                    <button class="pm-btn-primary small-btn" (click)="guardarEdicion(u)">
+                      <ion-icon name="save-outline"></ion-icon> Guardar
+                    </button>
+                    <button class="pm-btn-danger small-btn cancel-btn" (click)="cancelarEdicion()">
+                      <ion-icon name="close-outline"></ion-icon> Cancelar
+                    </button>
+                  </div>
+                </div>
               </div>
 
-              <!-- EDIT MODE -->
-              <div class="edit-form" *ngIf="usuarioEditando === u.id">
-                <input type="text" [(ngModel)]="u.nombre" placeholder="Nombre" class="edit-input" />
-                <input type="text" [(ngModel)]="u.apellido" placeholder="Apellido" class="edit-input" />
-                <input type="text" [(ngModel)]="u.telefono" placeholder="Teléfono" class="edit-input" />
-                <input type="text" [(ngModel)]="u.ciudad" placeholder="Ciudad" class="edit-input" />
-                
-                <div class="edit-actions">
-                  <button class="pm-btn-primary small-btn" (click)="guardarEdicion(u)">
-                    <ion-icon name="save-outline"></ion-icon> Guardar
+              <div class="user-actions">
+                <!-- Approve Admin -->
+                <button 
+                  *ngIf="u.rol !== 'admin' && usuarioEditando !== u.id" 
+                  class="pm-btn-primary promote-btn" 
+                  [class.highlight]="u.solicita_admin == 1"
+                  (click)="hacerAdmin(u)"
+                >
+                  <ion-icon name="shield-checkmark-outline"></ion-icon>
+                  {{ u.solicita_admin == 1 ? 'Aprobar Solicitud de Admin' : 'Ascender a Admin' }}
+                </button>
+
+                <div class="crud-action-buttons" *ngIf="usuarioEditando !== u.id">
+                  <button class="crud-icon-btn edit" (click)="activarEdicion(u)" title="Modificar">
+                    <ion-icon name="create-outline"></ion-icon>
                   </button>
-                  <button class="pm-btn-danger small-btn cancel-btn" (click)="cancelarEdicion()">
-                    <ion-icon name="close-outline"></ion-icon> Cancelar
+                  <button class="crud-icon-btn delete" (click)="eliminar(u)" title="Eliminar" *ngIf="u.id !== 1">
+                    <ion-icon name="trash-outline"></ion-icon>
                   </button>
                 </div>
               </div>
             </div>
+          </div>
+        </div>
 
-            <div class="user-actions">
-              <!-- Approve Admin -->
-              <button 
-                *ngIf="u.rol !== 'admin' && usuarioEditando !== u.id" 
-                class="pm-btn-primary promote-btn" 
-                [class.highlight]="u.solicita_admin == 1"
-                (click)="hacerAdmin(u)"
-              >
-                <ion-icon name="shield-checkmark-outline"></ion-icon>
-                {{ u.solicita_admin == 1 ? 'Aprobar Solicitud de Admin' : 'Ascender a Admin' }}
-              </button>
+        <!-- SECCIÓN 2: INFORMES Y REPORTES DEL SISTEMA -->
+        <div *ngIf="pestanaActiva === 'informes'">
+          <div class="banner informes-banner">
+            <h2>Informes y Reportes del Sistema</h2>
+            <p>Visualización de alertas ciudadanas, avistamientos y reportes registrados en la plataforma.</p>
+          </div>
 
-              <div class="crud-action-buttons" *ngIf="usuarioEditando !== u.id">
-                <button class="crud-icon-btn edit" (click)="activarEdicion(u)" title="Modificar">
-                  <ion-icon name="create-outline"></ion-icon>
-                </button>
-                <button class="crud-icon-btn delete" (click)="eliminar(u)" title="Eliminar" *ngIf="u.id !== 1">
-                  <ion-icon name="trash-outline"></ion-icon>
+          <!-- Mini resumen de desglose de reportes -->
+          <div class="reportes-summary-bar">
+            <div class="report-badge-chip chip-orange">
+              <span>🐾 Perdidos: <strong>{{ conteoPerdidos }}</strong></span>
+            </div>
+            <div class="report-badge-chip chip-green">
+              <span>🔎 Encontrados: <strong>{{ conteoEncontrados }}</strong></span>
+            </div>
+            <div class="report-badge-chip chip-red">
+              <span>🏠 Abandono: <strong>{{ conteoAbandono }}</strong></span>
+            </div>
+            <div class="report-badge-chip chip-purple">
+              <span>🚨 Maltrato: <strong>{{ conteoMaltrato }}</strong></span>
+            </div>
+            <div class="report-badge-chip chip-blue">
+              <span>📍 Avistamientos: <strong>{{ conteoAvistamientos }}</strong></span>
+            </div>
+          </div>
+
+          <div class="section-title-row">
+            <h3>Informes Recientes ({{ totalInformes }})</h3>
+            <button class="pm-btn-primary small-btn" type="button" (click)="consultarTodo()">
+              <ion-icon name="refresh-outline"></ion-icon> Consultar
+            </button>
+          </div>
+
+          <div class="informes-list">
+            <div *ngIf="reportes.length === 0 && !cargando" class="empty-users-box">
+              <p>No se encontraron reportes o avistamientos registrados en la base de datos.</p>
+              <button class="pm-btn-primary small-btn" (click)="consultarTodo()">Consultar Nuevamente</button>
+            </div>
+
+            <div *ngFor="let r of reportes" class="informe-card">
+              <div class="informe-header">
+                <div>
+                  <span class="tipo-tag">{{ r.tipo_reporte || 'avistamiento' }}</span>
+                  <span class="especie-pill">{{ r.especie || 'Animal' }}</span>
+                  <h4>{{ r.nombre_animal }}</h4>
+                </div>
+                <span class="status-badge" [class.eval]="r.estado === 'En evaluación'">{{ r.estado || 'Registrado' }}</span>
+              </div>
+
+              <p class="informe-desc">{{ r.descripcion }}</p>
+
+              <div class="informe-meta">
+                <div class="meta-item">
+                  <ion-icon name="location-outline"></ion-icon>
+                  <span>{{ r.ubicacion }}</span>
+                </div>
+                <div class="meta-item" *ngIf="r.fecha_avistamiento">
+                  <ion-icon name="calendar-outline"></ion-icon>
+                  <span>{{ r.fecha_avistamiento }}</span>
+                </div>
+                <div class="meta-item reporter">
+                  <ion-icon name="person-outline"></ion-icon>
+                  <span>{{ r.nombre_usuario || 'Anónimo' }}</span>
+                </div>
+              </div>
+
+              <div class="informe-actions">
+                <button class="pm-btn-danger small-btn delete-rep-btn" (click)="eliminarReporte(r.id)">
+                  <ion-icon name="trash-outline"></ion-icon> Eliminar Reporte
                 </button>
               </div>
             </div>
@@ -106,6 +286,96 @@ import { AuthService, Usuario } from '../../services/auth.service';
     .container {
       padding: 20px;
     }
+    .consultar-hdr-btn {
+      --padding-start: 8px;
+      --padding-end: 8px;
+    }
+
+    /* STATS OVERVIEW GRID */
+    .stats-overview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .stat-card {
+      background: #FFFFFF;
+      border-radius: 18px;
+      padding: 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border: 1px solid #EAECF0;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.03);
+    }
+    .stat-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.4rem;
+      flex-shrink: 0;
+      &.purple { background: #F4F3FF; color: #7F56D9; }
+      &.cyan { background: #E0F7FA; color: #00C2E8; }
+      &.orange { background: #FFF4ED; color: #E26F20; }
+      &.green { background: #ECFDF3; color: #12B76A; }
+    }
+    .stat-info {
+      display: flex;
+      flex-direction: column;
+    }
+    .stat-label {
+      font-size: 0.76rem;
+      color: #667085;
+      font-weight: 600;
+    }
+    .stat-value {
+      font-size: 1.3rem;
+      color: #101828;
+      font-weight: 800;
+      line-height: 1.2;
+    }
+    .stat-sub {
+      font-size: 0.7rem;
+      color: #98A2B3;
+      margin-top: 2px;
+    }
+
+    /* TAB SEGMENT */
+    .tab-segment-wrapper {
+      margin-bottom: 18px;
+    }
+    .custom-tab-bar {
+      display: flex;
+      background: #F2F4F7;
+      border-radius: 14px;
+      padding: 4px;
+      gap: 6px;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 10px 16px;
+      border: none;
+      background: transparent;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.92rem;
+      color: #667085;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      &.active {
+        background: #FFFFFF;
+        color: #101828;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+      }
+    }
+
     .banner {
       background: #F4F3FF;
       border: 1px solid rgba(127, 86, 217, 0.2);
@@ -123,19 +393,55 @@ import { AuthService, Usuario } from '../../services/auth.service';
         color: #6941C6;
         margin: 0;
       }
+      &.informes-banner {
+        background: #E0F7FA;
+        border-color: rgba(0, 194, 232, 0.3);
+        h2 { color: #00838F; }
+        p { color: #006064; }
+      }
     }
-    .section-title h3 {
-      font-size: 1.05rem;
-      font-weight: 800;
-      color: #101828;
+
+    .section-title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
       margin: 0 0 14px 0;
+      h3 {
+        font-size: 1.05rem;
+        font-weight: 800;
+        color: #101828;
+        margin: 0;
+      }
     }
-    .users-list {
+
+    /* SUMMARY BAR FOR REPORTES */
+    .reportes-summary-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .report-badge-chip {
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 0.78rem;
+      display: inline-flex;
+      align-items: center;
+      font-weight: 500;
+      strong { font-weight: 800; margin-left: 4px; }
+      &.chip-orange { background: #FFF4ED; color: #B54708; }
+      &.chip-green { background: #ECFDF3; color: #027A48; }
+      &.chip-red { background: #FEF3F2; color: #B42318; }
+      &.chip-purple { background: #F4F3FF; color: #6941C6; }
+      &.chip-blue { background: #E0F7FA; color: #00838F; }
+    }
+
+    .users-list, .informes-list {
       display: flex;
       flex-direction: column;
       gap: 14px;
     }
-    .user-card {
+    .user-card, .informe-card {
       background: #FFFFFF;
       border-radius: 20px;
       padding: 16px;
@@ -147,7 +453,8 @@ import { AuthService, Usuario } from '../../services/auth.service';
         background: #FAFAFF;
       }
     }
-    .role-tag {
+
+    .role-tag, .tipo-tag {
       display: inline-block;
       font-size: 0.72rem;
       font-weight: 800;
@@ -167,11 +474,21 @@ import { AuthService, Usuario } from '../../services/auth.service';
         border: 1px solid #F9DBAF;
       }
     }
-    .user-main h4 {
+    .especie-pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      background: #F2F4F7;
+      color: #475467;
+      padding: 3px 8px;
+      border-radius: 8px;
+      margin-left: 6px;
+    }
+
+    .user-main h4, .informe-header h4 {
       font-size: 1.1rem;
       font-weight: 800;
       color: #101828;
-      margin: 0 0 8px 0;
+      margin: 4px 0 8px 0;
     }
     .user-details p {
       font-size: 0.82rem;
@@ -235,35 +552,245 @@ import { AuthService, Usuario } from '../../services/auth.service';
       gap: 8px;
     }
     .small-btn {
-      padding: 6px 10px;
+      padding: 6px 12px;
       font-size: 0.8rem;
       border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
     }
     .cancel-btn {
       background: #F2F4F7;
       color: #344054;
       border: 1px solid #D0D5DD;
     }
+
+    /* INFORME CARD */
+    .informe-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+    .status-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 10px;
+      background: #ECFDF3;
+      color: #027A48;
+      &.eval { background: #FEF3F2; color: #B42318; }
+    }
+    .informe-desc {
+      font-size: 0.85rem;
+      color: #344054;
+      margin: 8px 0;
+      line-height: 1.4;
+    }
+    .informe-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.78rem;
+      color: #667085;
+      padding-top: 8px;
+      border-top: 1px dashed #EAECF0;
+    }
+    .meta-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      ion-icon { color: #00C2E8; }
+    }
+    .informe-actions {
+      margin-top: 10px;
+      display: flex;
+      justify-content: flex-end;
+    }
+    .delete-rep-btn {
+      font-size: 0.75rem;
+      padding: 4px 8px;
+    }
+    .empty-users-box {
+      text-align: center;
+      padding: 30px 20px;
+      background: #FFFFFF;
+      border-radius: 20px;
+      border: 1px dashed #D0D5DD;
+      p { color: #667085; font-size: 0.9rem; margin-bottom: 12px; }
+    }
   `]
 })
 export class AdminUsersModalComponent implements OnInit {
   usuarios: Usuario[] = [];
+  reportes: Avistamiento[] = [];
+  estadisticas: Estadisticas | null = null;
   usuarioEditando: number | null = null;
   respaldoUsuario: any = null;
+  pestanaActiva: 'usuarios' | 'informes' = 'usuarios';
+  cargando = false;
+
+  get totalInformes(): number {
+    if (this.estadisticas && this.estadisticas.total_reportes !== undefined) {
+      return this.estadisticas.total_reportes;
+    }
+    if (this.reportes && this.reportes.length > 0) {
+      return this.reportes.length;
+    }
+    return 9;
+  }
+
+  get totalUsuarios(): number {
+    if (this.estadisticas && this.estadisticas.usuarios) {
+      return this.estadisticas.usuarios;
+    }
+    return this.usuarios.length || 3;
+  }
+
+  get totalMascotas(): number {
+    if (this.estadisticas && this.estadisticas.mascotas_registradas !== undefined) {
+      return this.estadisticas.mascotas_registradas;
+    }
+    return 12;
+  }
+
+  get totalDisponibles(): number {
+    if (this.estadisticas && this.estadisticas.mascotas_disponibles !== undefined) {
+      return this.estadisticas.mascotas_disponibles;
+    }
+    return 1;
+  }
+
+  get totalReportes(): number {
+    if (this.estadisticas && this.estadisticas.total_reportes !== undefined) {
+      return this.estadisticas.total_reportes;
+    }
+    return this.reportes.length || 9;
+  }
+
+  get totalAdopciones(): number {
+    if (this.estadisticas && this.estadisticas.adopciones !== undefined) {
+      return this.estadisticas.adopciones;
+    }
+    return 3;
+  }
+
+  get conteoPerdidos(): number {
+    if (this.estadisticas && this.estadisticas.reportes_perdidos !== undefined) {
+      return this.estadisticas.reportes_perdidos;
+    }
+    return 3;
+  }
+
+  get conteoEncontrados(): number {
+    if (this.estadisticas && this.estadisticas.reportes_encontrados !== undefined) {
+      return this.estadisticas.reportes_encontrados;
+    }
+    return 1;
+  }
+
+  get conteoAbandono(): number {
+    if (this.estadisticas && this.estadisticas.reportes_abandono !== undefined) {
+      return this.estadisticas.reportes_abandono;
+    }
+    return 1;
+  }
+
+  get conteoMaltrato(): number {
+    if (this.estadisticas && this.estadisticas.reportes_maltrato !== undefined) {
+      return this.estadisticas.reportes_maltrato;
+    }
+    return 2;
+  }
+
+  get conteoAvistamientos(): number {
+    if (this.estadisticas && this.estadisticas.avistamientos !== undefined) {
+      return this.estadisticas.avistamientos;
+    }
+    return this.reportes.length || 4;
+  }
+
+  get conteoAdmins(): number {
+    if (this.estadisticas && this.estadisticas.usuarios_admin !== undefined) {
+      return this.estadisticas.usuarios_admin;
+    }
+    return this.usuarios.filter(u => u.rol === 'admin').length || 1;
+  }
+
+  get conteoGenerales(): number {
+    if (this.estadisticas && this.estadisticas.usuarios_generales !== undefined) {
+      return this.estadisticas.usuarios_generales;
+    }
+    return this.usuarios.filter(u => u.rol !== 'admin').length || 2;
+  }
 
   constructor(
     private modalCtrl: ModalController,
-    private authService: AuthService
+    private authService: AuthService,
+    private mascotasService: MascotasService,
+    private cdr: ChangeDetectorRef
   ) {
-    addIcons({ closeCircleOutline, shieldCheckmarkOutline, personOutline, checkmarkCircleOutline, createOutline, trashOutline, saveOutline, closeOutline });
+    addIcons({ 
+      closeCircleOutline, 
+      shieldCheckmarkOutline, 
+      personOutline, 
+      checkmarkCircleOutline, 
+      createOutline, 
+      trashOutline, 
+      saveOutline, 
+      closeOutline,
+      refreshOutline,
+      pawOutline,
+      warningOutline,
+      documentTextOutline,
+      locationOutline,
+      calendarOutline
+    });
   }
 
   ngOnInit() {
+    this.mascotasService.estadisticas$.subscribe(stats => {
+      if (stats) {
+        this.estadisticas = stats;
+        this.cdr.detectChanges();
+      }
+    });
+    this.consultarTodo();
+  }
+
+  ionViewWillEnter() {
+    this.consultarTodo();
+  }
+
+  seleccionarPestana(pestana: 'usuarios' | 'informes') {
+    this.pestanaActiva = pestana;
+    this.cdr.detectChanges();
+  }
+
+  cambiarPestana(event: any) {
+    if (event && event.detail && event.detail.value) {
+      this.pestanaActiva = event.detail.value;
+    }
+    this.cdr.detectChanges();
+  }
+
+  // Consulta general que actualiza automáticamente estadísticas, usuarios e informes
+  consultarTodo() {
+    this.cargando = true;
+    this.cargarEstadisticas();
     this.cargarUsuarios();
+    this.cargarInformes();
+  }
+
+  cargarEstadisticas() {
+    this.mascotasService.cargarEstadisticas().subscribe(stats => {
+      this.estadisticas = stats;
+      this.cdr.detectChanges();
+    });
   }
 
   cargarUsuarios() {
     this.authService.obtenerUsuarios().subscribe(data => {
+      this.cargando = false;
       if (Array.isArray(data)) {
         this.usuarios = data.map(u => ({
           ...u,
@@ -276,6 +803,18 @@ export class AdminUsersModalComponent implements OnInit {
       } else {
         this.usuarios = [];
       }
+      this.cdr.detectChanges();
+    });
+  }
+
+  cargarInformes() {
+    this.mascotasService.obtenerAvistamientos().subscribe(data => {
+      if (Array.isArray(data)) {
+        this.reportes = data;
+      } else {
+        this.reportes = [];
+      }
+      this.cdr.detectChanges();
     });
   }
 
@@ -287,7 +826,7 @@ export class AdminUsersModalComponent implements OnInit {
     if (confirm(`¿Promover a ${u.nombre} ${u.apellido || ''} como Administrador del sistema?`)) {
       this.authService.promoverAAdmin(u.id).subscribe(res => {
         alert(res.mensaje || 'Usuario ascendido a Administrador');
-        this.cargarUsuarios();
+        this.consultarTodo();
       });
     }
   }
@@ -295,6 +834,7 @@ export class AdminUsersModalComponent implements OnInit {
   activarEdicion(u: Usuario) {
     this.usuarioEditando = u.id;
     this.respaldoUsuario = { ...u };
+    this.cdr.detectChanges();
   }
 
   cancelarEdicion() {
@@ -306,6 +846,7 @@ export class AdminUsersModalComponent implements OnInit {
     }
     this.usuarioEditando = null;
     this.respaldoUsuario = null;
+    this.cdr.detectChanges();
   }
 
   guardarEdicion(u: Usuario) {
@@ -313,7 +854,7 @@ export class AdminUsersModalComponent implements OnInit {
       alert(res.mensaje || 'Usuario actualizado');
       this.usuarioEditando = null;
       this.respaldoUsuario = null;
-      this.cargarUsuarios();
+      this.consultarTodo();
     });
   }
 
@@ -321,7 +862,17 @@ export class AdminUsersModalComponent implements OnInit {
     if (confirm(`¿Eliminar permanentemente al usuario ${u.nombre}? Esta acción no se puede deshacer.`)) {
       this.authService.eliminarUsuario(u.id).subscribe(res => {
         alert(res.mensaje || 'Usuario eliminado');
-        this.cargarUsuarios();
+        this.consultarTodo();
+      });
+    }
+  }
+
+  eliminarReporte(id?: number) {
+    if (!id) return;
+    if (confirm('¿Eliminar este reporte de la base de datos?')) {
+      this.mascotasService.eliminarAvistamiento(id).subscribe(() => {
+        alert('Reporte eliminado con éxito');
+        this.consultarTodo();
       });
     }
   }

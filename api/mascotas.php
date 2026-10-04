@@ -95,6 +95,12 @@ if (empty($estadoActual) || strtolower($estadoActual) === 'disponible') {
 
 switch ($method) {
     case 'GET':
+        $action = isset($_GET['action']) ? trim($_GET['action']) : '';
+        if ($action === 'estadisticas') {
+            require __DIR__ . '/estadisticas.php';
+            exit();
+        }
+
         $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
         $especie = isset($_GET['especie']) ? trim($_GET['especie']) : '';
         $busqueda = isset($_GET['q']) ? trim($_GET['q']) : '';

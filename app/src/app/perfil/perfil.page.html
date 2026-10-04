@@ -106,23 +106,6 @@
       </div>
     </div>
 
-    <!-- Permisos según Rol -->
-    <div class="permissions-card" [class.admin]="authService.esAdmin">
-      <h3>
-        <ion-icon [name]="authService.esAdmin ? 'key-sharp' : 'person-circle-sharp'"></ion-icon>
-        Permisos de tu Rol Actual ({{ authService.esAdmin ? 'Administrador' : (authService.estaAutenticado ? 'Usuario' : 'Visitante') }})
-      </h3>
-      <ul>
-        <li>✅ Consultar y buscar mascotas disponibles en adopción.</li>
-        <li>✅ Ver ficha de detalles, vacunas y contacto de cuidadores.</li>
-        <li>✅ Reportar avistamientos o maltrato animal de forma anónima.</li>
-        <li *ngIf="authService.estaAutenticado">✅ Publicar nuevas mascotas para adopción.</li>
-        <li *ngIf="authService.esAdmin">🌟 <strong>[CRUD ADMIN]</strong> Modificar cualquier registro de mascota o reporte.</li>
-        <li *ngIf="authService.esAdmin">🌟 <strong>[CRUD ADMIN]</strong> Eliminar registros de mascotas de la base de datos.</li>
-        <li *ngIf="authService.esAdmin">🌟 <strong>[CRUD ADMIN]</strong> Gestión y aprobación de cuentas Administradoras.</li>
-        <li *ngIf="!authService.esAdmin" class="disabled">❌ Modificar o eliminar publicaciones de otros usuarios (Restringido a Admin).</li>
-      </ul>
-    </div>
 
   </div>
 </ion-content>

@@ -3,15 +3,15 @@
     <ion-title style="font-weight: 800; color: #101828;">Adopciones</ion-title>
   </ion-toolbar>
   
-  <ion-toolbar *ngIf="authService.estaAutenticado && authService.esAdmin" style="--background: #E6F8FC; padding: 0 16px;">
-    <ion-segment [value]="vistaActual" (ionChange)="cambiarVista($event)" mode="ios">
-      <ion-segment-button value="mis-adopciones">
-        <ion-label>Mis Adopciones</ion-label>
-      </ion-segment-button>
-      <ion-segment-button value="admin-solicitudes">
-        <ion-label>Admin (Solicitudes)</ion-label>
-      </ion-segment-button>
-    </ion-segment>
+  <ion-toolbar *ngIf="authService.estaAutenticado && authService.esAdmin" style="--background: #E6F8FC; padding: 4px 16px 8px;">
+    <div style="display: flex; background: #DFF6FD; border-radius: 12px; padding: 4px; gap: 6px; width: 100%;">
+      <button type="button" style="flex: 1; border: none; border-radius: 10px; padding: 10px 14px; font-weight: 700; font-size: 0.92rem; cursor: pointer; transition: all 0.2s;" [style.background]="vistaActual === 'mis-adopciones' ? '#FFFFFF' : 'transparent'" [style.color]="vistaActual === 'mis-adopciones' ? '#101828' : '#00838F'" (click)="seleccionarVista('mis-adopciones')">
+        Mis Adopciones
+      </button>
+      <button type="button" style="flex: 1; border: none; border-radius: 10px; padding: 10px 14px; font-weight: 700; font-size: 0.92rem; cursor: pointer; transition: all 0.2s;" [style.background]="vistaActual === 'admin-solicitudes' ? '#FFFFFF' : 'transparent'" [style.color]="vistaActual === 'admin-solicitudes' ? '#101828' : '#00838F'" (click)="seleccionarVista('admin-solicitudes')">
+        Admin (Solicitudes)
+      </button>
+    </div>
   </ion-toolbar>
 </ion-header>
 

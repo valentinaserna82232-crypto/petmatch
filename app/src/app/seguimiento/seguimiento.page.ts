@@ -1,7 +1,7 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { IonHeader, IonToolbar, IonTitle, IonContent, IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonButton, IonIcon, IonBadge, ModalController, IonSegment, IonSegmentButton, IonLabel } from '@ionic/angular';
+import { IonHeader, IonToolbar, IonTitle, IonContent, IonIcon, IonBadge, ModalController } from '@ionic/angular';
 import { SeguimientoService, Adopcion, Seguimiento } from '../services/seguimiento.service';
 import { AuthService } from '../services/auth.service';
 import { addIcons } from 'ionicons';
@@ -14,7 +14,7 @@ import { AdminSolicitudModalComponent } from '../components/solicitud-admin-moda
   templateUrl: './seguimiento.page.html',
   styleUrls: ['./seguimiento.page.scss'],
   standalone: true,
-  imports: [CommonModule, FormsModule, IonHeader, IonToolbar, IonTitle, IonContent, IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonButton, IonIcon, IonBadge, IonSegment, IonSegmentButton, IonLabel]
+  imports: [CommonModule, FormsModule, IonHeader, IonToolbar, IonTitle, IonContent, IonIcon, IonBadge]
 })
 export class SeguimientoPage implements OnInit {
   adopciones: Adopcion[] = [];
@@ -24,7 +24,8 @@ export class SeguimientoPage implements OnInit {
   constructor(
     private seguimientoService: SeguimientoService,
     public authService: AuthService,
-    private modalCtrl: ModalController
+    private modalCtrl: ModalController,
+    private cdr: ChangeDetectorRef
   ) {
     addIcons({ calendarOutline, checkmarkCircleOutline, ellipseOutline, alertCircleOutline, timeOutline, closeCircleOutline, lockClosedOutline });
   }
@@ -42,21 +43,32 @@ export class SeguimientoPage implements OnInit {
       this.seguimientoService.obtenerAdopcionesDeUsuario(this.authService.usuarioActual.id).subscribe(data => {
         // Ordenar: primero pendientes, luego aprobadas (seguimiento), luego finalizadas/rechazadas
         this.adopciones = data.sort((a, b) => b.id - a.id);
+        this.cdr.detectChanges();
       });
 
       if (this.authService.esAdmin) {
         this.seguimientoService.obtenerTodasLasAdopciones().subscribe(data => {
            this.todasLasSolicitudes = data.sort((a, b) => b.id - a.id);
+           this.cdr.detectChanges();
         });
       }
     } else {
       this.adopciones = [];
       this.todasLasSolicitudes = [];
+      this.cdr.detectChanges();
     }
   }
 
+  seleccionarVista(vista: 'mis-adopciones' | 'admin-solicitudes') {
+    this.vistaActual = vista;
+    this.cdr.detectChanges();
+  }
+
   cambiarVista(event: any) {
-    this.vistaActual = event.detail.value;
+    if (event && event.detail && event.detail.value) {
+      this.vistaActual = event.detail.value;
+    }
+    this.cdr.detectChanges();
   }
 
   calcularProgreso(adopcion: Adopcion): number {
@@ -83,13 +95,15 @@ export class SeguimientoPage implements OnInit {
 
     const modal = await this.modalCtrl.create({
       component: SeguimientoModalComponent,
-      componentProps: { adopcion, seguimiento }
+      componentProps: { adopcion, seguimiento },
+      cssClass: 'modal-seguimiento'
     });
     
     modal.onDidDismiss().then((result) => {
       if (result.data) {
-        this.seguimientoService.guardarReporteSeguimiento(adopcion.id, seguimiento.id, result.data);
-        this.cargarDatos();
+        this.seguimientoService.guardarReporteSeguimiento(adopcion.id, seguimiento.id, result.data).subscribe(() => {
+          this.cargarDatos();
+        });
       }
     });
     
@@ -107,7 +121,8 @@ export class SeguimientoPage implements OnInit {
     
     const modal = await this.modalCtrl.create({
       component: SeguimientoModalComponent,
-      componentProps: { adopcion, seguimiento: seguimientoMock, esReportePosterior: true }
+      componentProps: { adopcion, seguimiento: seguimientoMock, esReportePosterior: true },
+      cssClass: 'modal-seguimiento'
     });
     
     await modal.present();
@@ -116,7 +131,8 @@ export class SeguimientoPage implements OnInit {
   async revisarSolicitudAdmin(adopcion: Adopcion) {
     const modal = await this.modalCtrl.create({
       component: AdminSolicitudModalComponent,
-      componentProps: { adopcion }
+      componentProps: { adopcion },
+      cssClass: 'modal-solicitud'
     });
     
     modal.onDidDismiss().then(() => {

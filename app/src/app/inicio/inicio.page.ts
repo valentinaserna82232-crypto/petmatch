@@ -28,10 +28,11 @@ import {
   personSharp,
   logInOutline,
   peopleOutline,
-  logOutOutline
+  logOutOutline,
+  refreshOutline
 } from 'ionicons/icons';
 
-import { MascotasService, Mascota, ESPECIES_PRINCIPALES } from '../services/mascotas.service';
+import { MascotasService, Mascota, ESPECIES_PRINCIPALES, Estadisticas } from '../services/mascotas.service';
 import { AuthService, Usuario } from '../services/auth.service';
 import { SeguimientoService } from '../services/seguimiento.service';
 import { MascotaModalComponent } from '../components/mascota-modal/mascota-modal.component';
@@ -70,16 +71,58 @@ export class InicioPage implements OnInit {
   busquedaAbierta = false;
   especiesOtras = ['Conejo', 'Hámster', 'Tortuga', 'Caballo', 'Cerdo', 'Erizo'];
 
+  estadisticas: Estadisticas | null = null;
+
+  get totalMascotasDisponibles(): number {
+    if (this.estadisticas && this.estadisticas.mascotas_disponibles !== undefined) {
+      return this.estadisticas.mascotas_disponibles;
+    }
+    return this.mascotas.filter(m => m.estado === 'Disponible para adopción').length;
+  }
+
+  get totalReportesActivos(): number {
+    if (this.estadisticas && this.estadisticas.total_reportes !== undefined) {
+      return this.estadisticas.total_reportes;
+    }
+    return this.mascotas.filter(m => m.tipo_caso && m.tipo_caso !== 'adopcion_directa').length;
+  }
+
   get mascotasFiltradas() {
+    let list = this.mascotas;
+
+    // Filtro por categoría de especie
+    if (this.categoriaSeleccionada && this.categoriaSeleccionada !== 'All') {
+      if (this.categoriaSeleccionada === 'Otros') {
+        if (this.otraEspecieSeleccionada) {
+          list = list.filter(m => (m.especie || '').toLowerCase() === this.otraEspecieSeleccionada.toLowerCase());
+        } else {
+          list = list.filter(m => !['perro', 'gato', 'ave', 'pez'].includes((m.especie || '').toLowerCase()));
+        }
+      } else {
+        list = list.filter(m => (m.especie || '').toLowerCase().includes(this.categoriaSeleccionada.toLowerCase()));
+      }
+    }
+
+    // Filtro por texto de búsqueda
+    if (this.busqueda && this.busqueda.trim()) {
+      const q = this.busqueda.toLowerCase().trim();
+      list = list.filter(m => 
+        (m.nombre && m.nombre.toLowerCase().includes(q)) ||
+        (m.descripcion && m.descripcion.toLowerCase().includes(q)) ||
+        (m.raza && m.raza.toLowerCase().includes(q)) ||
+        (m.ubicacion && m.ubicacion.toLowerCase().includes(q))
+      );
+    }
+
     if (this.seccionPrincipal === 'adopciones') {
-      // Adopciones: Mostrar todos los que explícitamente están disponibles para adopción (independientemente de su tipo de caso original)
-      return this.mascotas.filter(m => 
+      // Adopciones: Mostrar todos los que explícitamente están disponibles para adopción
+      return list.filter(m => 
         (m.estado === 'Disponible para adopción' || m.estado === 'En proceso de adopción')
       );
     } else {
       // Reportes: Filtrar según la pestaña activa (perdido, encontrado, presunto_abandono, maltrato)
       // y EXCLUIR a los que ya pasaron a adopción para que no queden duplicados.
-      return this.mascotas.filter(m => 
+      return list.filter(m => 
         (m.tipo_caso === this.subSeccionReportes ||
         (this.subSeccionReportes === 'maltrato' && (m.tipo_caso === 'presunto_maltrato' || m.tipo_caso === 'maltrato')))
         && (m.estado !== 'Disponible para adopción' && m.estado !== 'En proceso de adopción')
@@ -121,7 +164,8 @@ export class InicioPage implements OnInit {
       personSharp,
       logInOutline,
       peopleOutline,
-      logOutOutline
+      logOutOutline,
+      refreshOutline
     });
   }
 
@@ -139,11 +183,36 @@ export class InicioPage implements OnInit {
       this.especiesOtras = [...new Set([...this.especiesOtras, ...especiesPersonalizadas])].sort();
       this.cdr.detectChanges();
     });
+
+    this.mascotasService.estadisticas$.subscribe(stats => {
+      this.estadisticas = stats;
+      this.cdr.detectChanges();
+    });
+
+    // Carga automática inicial sin requerir clics
+    this.consultarDatosYEstadisticas();
   }
 
   ionViewWillEnter() {
     this.usuarioActual = this.authService.usuarioActual;
-    this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
+    this.consultarDatosYEstadisticas();
+  }
+
+  consultarDatosYEstadisticas() {
+    this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda, this.estadoFiltro);
+    this.mascotasService.cargarEstadisticas().subscribe(stats => {
+      this.estadisticas = stats;
+      this.cdr.detectChanges();
+    });
+  }
+
+  setSeccionPrincipal(seccion: 'adopciones' | 'reportes') {
+    this.seccionPrincipal = seccion;
+    this.cdr.detectChanges();
+  }
+
+  setSubSeccionReportes(sub: string) {
+    this.subSeccionReportes = sub;
     this.cdr.detectChanges();
   }
 
@@ -202,7 +271,8 @@ export class InicioPage implements OnInit {
   async verDetalles(mascota: Mascota) {
     const modal = await this.modalCtrl.create({
       component: MascotaModalComponent,
-      componentProps: { mascota }
+      componentProps: { mascota },
+      cssClass: 'modal-mascota'
     });
     modal.onDidDismiss().then(() => {
       this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda, this.estadoFiltro);
@@ -280,7 +350,8 @@ export class InicioPage implements OnInit {
 
     const modal = await this.modalCtrl.create({
       component: RevisionCasoModalComponent,
-      componentProps: { mascota }
+      componentProps: { mascota },
+      cssClass: 'modal-revision'
     });
     modal.onDidDismiss().then(() => {
       this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda, this.estadoFiltro);
@@ -292,7 +363,8 @@ export class InicioPage implements OnInit {
   // Modal Autenticación / Registro
   async abrirAuthModal() {
     const modal = await this.modalCtrl.create({
-      component: AuthModalComponent
+      component: AuthModalComponent,
+      cssClass: 'modal-auth'
     });
     modal.onDidDismiss().then(() => {
       this.usuarioActual = this.authService.usuarioActual;
@@ -309,7 +381,8 @@ export class InicioPage implements OnInit {
   // Modal Reporte / Avistamiento (¡Habilitado para todos de forma anónima!)
   async abrirReporteModal() {
     const modal = await this.modalCtrl.create({
-      component: ReporteModalComponent
+      component: ReporteModalComponent,
+      cssClass: 'modal-reporte'
     });
     modal.onDidDismiss().then(() => {
       this.cdr.detectChanges();
@@ -325,7 +398,8 @@ export class InicioPage implements OnInit {
     }
 
     const modal = await this.modalCtrl.create({
-      component: AdminUsersModalComponent
+      component: AdminUsersModalComponent,
+      cssClass: 'modal-admin-users'
     });
     await modal.present();
   }

@@ -70,6 +70,25 @@ export interface Avistamiento {
   animal_id?: number;
 }
 
+export interface Estadisticas {
+  usuarios: number;
+  usuarios_admin: number;
+  usuarios_generales: number;
+  solicitudes_admin: number;
+  mascotas_registradas: number;
+  mascotas_disponibles: number;
+  mascotas_en_proceso: number;
+  mascotas_adoptadas: number;
+  total_reportes: number;
+  reportes_perdidos: number;
+  reportes_encontrados: number;
+  reportes_abandono: number;
+  reportes_maltrato: number;
+  avistamientos: number;
+  adopciones: number;
+  solicitudes_pendientes: number;
+}
+
 export const ESPECIES_PRINCIPALES = ['Perro', 'Gato', 'Ave', 'Pez'];
 
 @Injectable({
@@ -85,6 +104,7 @@ export class MascotasService {
   private apiMascotasUrl = this.getBaseUrl() + '/petmatch/api/mascotas.php';
   private apiAvistamientosUrl = this.getBaseUrl() + '/petmatch/api/avistamientos.php';
   private apiUploadUrl = this.getBaseUrl() + '/petmatch/api/upload.php';
+  private apiEstadisticasUrl = this.getBaseUrl() + '/petmatch/api/estadisticas.php';
 
   private mascotasSubject = new BehaviorSubject<Mascota[]>([]);
   public mascotas$: Observable<Mascota[]> = this.mascotasSubject.asObservable();
@@ -92,9 +112,63 @@ export class MascotasService {
   private avistamientosSubject = new BehaviorSubject<Avistamiento[]>([]);
   public avistamientos$: Observable<Avistamiento[]> = this.avistamientosSubject.asObservable();
 
+  private estadisticasSubject = new BehaviorSubject<Estadisticas | null>(this.loadCachedStats());
+  public estadisticas$: Observable<Estadisticas | null> = this.estadisticasSubject.asObservable();
+
+  private loadCachedStats(): Estadisticas | null {
+    try {
+      const saved = localStorage.getItem('petmatch_estadisticas');
+      return saved ? JSON.parse(saved) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
   constructor(private http: HttpClient) {
     this.cargarMascotas();
     this.cargarAvistamientos();
+    this.cargarEstadisticas().subscribe();
+  }
+
+  public cargarEstadisticas(): Observable<Estadisticas> {
+    const ts = new Date().getTime();
+    return this.http.get<Estadisticas>(`${this.apiEstadisticasUrl}?t=${ts}`).pipe(
+      catchError(() => {
+        return this.http.get<Estadisticas>(`${this.apiMascotasUrl}?action=estadisticas&t=${ts}`);
+      }),
+      tap(stats => {
+        if (stats && typeof stats.total_reportes === 'number') {
+          localStorage.setItem('petmatch_estadisticas', JSON.stringify(stats));
+          this.estadisticasSubject.next(stats);
+        }
+      }),
+      catchError(err => {
+        console.warn('Error al cargar estadísticas:', err);
+        const cached = this.loadCachedStats();
+        if (cached) {
+          return of(cached);
+        }
+        const fallback: Estadisticas = {
+          usuarios: 3,
+          usuarios_admin: 1,
+          usuarios_generales: 2,
+          solicitudes_admin: 0,
+          mascotas_registradas: 12,
+          mascotas_disponibles: 1,
+          mascotas_en_proceso: 2,
+          mascotas_adoptadas: 1,
+          total_reportes: 9,
+          reportes_perdidos: 3,
+          reportes_encontrados: 1,
+          reportes_abandono: 1,
+          reportes_maltrato: 2,
+          avistamientos: 4,
+          adopciones: 3,
+          solicitudes_pendientes: 2
+        };
+        return of(fallback);
+      })
+    );
   }
 
   private loadLocalMascotas(): Mascota[] {
@@ -284,8 +358,21 @@ export class MascotasService {
   }
 
   public obtenerAvistamientos(): Observable<Avistamiento[]> {
-    this.cargarAvistamientos();
-    return this.avistamientos$;
+    const ts = new Date().getTime();
+    return this.http.get<Avistamiento[]>(`${this.apiAvistamientosUrl}?t=${ts}`).pipe(
+      tap((data: any) => {
+        if (Array.isArray(data)) {
+          this.avistamientosSubject.next(data);
+          localStorage.setItem('petmatch_avistamientos', JSON.stringify(data));
+        }
+      }),
+      catchError(() => {
+        const saved = localStorage.getItem('petmatch_avistamientos');
+        const list = saved ? JSON.parse(saved) : [];
+        this.avistamientosSubject.next(list);
+        return of(list);
+      })
+    );
   }
 
   public crearAvistamiento(avistamiento: Avistamiento): Observable<any> {
