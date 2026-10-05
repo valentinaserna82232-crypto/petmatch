@@ -45,7 +45,7 @@ import { AuthService } from '../../services/auth.service';
         </div>
 
         <div class="form-group col-span-1">
-          <label>Género *</label>
+          <label>Sexo *</label>
           <select [(ngModel)]="form.genero" class="pm-input">
             <option value="Macho">Macho</option>
             <option value="Hembra">Hembra</option>
