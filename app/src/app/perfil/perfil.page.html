@@ -1,5 +1,5 @@
 <ion-header class="ion-no-border">
-  <ion-toolbar style="--background: #E6F8FC; color: #101828;">
+  <ion-toolbar style="--background: var(--color-bg); color: var(--color-text-main);">
     <ion-title style="font-weight: 800; font-size: 1.3rem;">Mi Perfil PetMatch</ion-title>
   </ion-toolbar>
 </ion-header>
@@ -11,11 +11,11 @@
     <ng-container *ngIf="authService.estaAutenticado; else noUser">
       
       <!-- Vista de lectura -->
-      <div class="profile-card" *ngIf="!modoEdicion">
+      <div class="profile-card animate-fade-in" *ngIf="!modoEdicion">
         <div class="avatar-wrapper">
           <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80" alt="Avatar" />
           <span class="role-badge" [class.admin]="authService.esAdmin">
-            {{ authService.esAdmin ? 'Sesión de administrador activa' : '👤 Usuario General' }}
+            {{ authService.esAdmin ? 'Admin' : 'Usuario' }}
           </span>
         </div>
 
@@ -24,53 +24,55 @@
 
         <div class="user-details-list">
           <p *ngIf="authService.usuarioActual?.telefono">
-            <ion-icon name="call-outline"></ion-icon> <strong>Teléfono:</strong> {{ authService.usuarioActual.telefono }}
+            <ion-icon name="call-outline"></ion-icon> <strong>Tel:</strong> {{ authService.usuarioActual.telefono }}
           </p>
           <p *ngIf="authService.usuarioActual?.ciudad">
             <ion-icon name="location-outline"></ion-icon> <strong>Ciudad:</strong> {{ authService.usuarioActual.ciudad }}
           </p>
         </div>
 
-        <button class="pm-btn-primary full-btn" style="margin-bottom: 10px;" (click)="editarPerfil()">
-          <ion-icon name="create-outline"></ion-icon>
-          Editar Perfil
-        </button>
+        <div class="btn-row" style="margin-top: 0; display: flex; flex-direction: column; gap: var(--space-3);">
+          <button class="pm-btn-outline full-btn" (click)="editarPerfil()">
+            <ion-icon name="create-outline"></ion-icon>
+            Editar Perfil
+          </button>
 
-        <button class="pm-btn-danger logout-btn" (click)="cerrarSesion()">
-          <ion-icon name="log-out-outline"></ion-icon>
-          Cerrar Sesión Activa
-        </button>
+          <button class="pm-btn-danger logout-btn" (click)="cerrarSesion()">
+            <ion-icon name="log-out-outline"></ion-icon>
+            Cerrar Sesión Activa
+          </button>
+        </div>
       </div>
 
       <!-- Vista de edición -->
-      <div class="profile-card edit-mode" *ngIf="modoEdicion">
-        <h2 style="text-align: center; margin-bottom: 20px; font-weight: 800; color: #101828;">Editar Perfil</h2>
+      <div class="profile-card edit-mode animate-fade-in" *ngIf="modoEdicion">
+        <h2 class="edit-title">Editar Perfil</h2>
         
-        <div class="form-group" style="margin-bottom: 15px; text-align: left;">
-          <label style="display: block; font-weight: 700; color: #344054; margin-bottom: 6px; font-size: 0.9rem;">Nombre *</label>
-          <input type="text" class="pm-input" [(ngModel)]="usuarioEditado.nombre" style="width: 100%; padding: 12px; border-radius: 10px; border: 1.5px solid #D0D5DD; font-size: 1rem;">
+        <div class="form-group">
+          <label>Nombre *</label>
+          <input type="text" class="pm-input" [(ngModel)]="usuarioEditado.nombre">
         </div>
         
-        <div class="form-group" style="margin-bottom: 15px; text-align: left;">
-          <label style="display: block; font-weight: 700; color: #344054; margin-bottom: 6px; font-size: 0.9rem;">Apellido</label>
-          <input type="text" class="pm-input" [(ngModel)]="usuarioEditado.apellido" style="width: 100%; padding: 12px; border-radius: 10px; border: 1.5px solid #D0D5DD; font-size: 1rem;">
+        <div class="form-group">
+          <label>Apellido</label>
+          <input type="text" class="pm-input" [(ngModel)]="usuarioEditado.apellido">
         </div>
 
-        <div class="form-group" style="margin-bottom: 15px; text-align: left;">
-          <label style="display: block; font-weight: 700; color: #344054; margin-bottom: 6px; font-size: 0.9rem;">Teléfono</label>
-          <input type="tel" class="pm-input" [(ngModel)]="usuarioEditado.telefono" style="width: 100%; padding: 12px; border-radius: 10px; border: 1.5px solid #D0D5DD; font-size: 1rem;">
+        <div class="form-group">
+          <label>Teléfono</label>
+          <input type="tel" class="pm-input" [(ngModel)]="usuarioEditado.telefono">
         </div>
 
-        <div class="form-group" style="margin-bottom: 20px; text-align: left;">
-          <label style="display: block; font-weight: 700; color: #344054; margin-bottom: 6px; font-size: 0.9rem;">Ciudad</label>
-          <input type="text" class="pm-input" [(ngModel)]="usuarioEditado.ciudad" style="width: 100%; padding: 12px; border-radius: 10px; border: 1.5px solid #D0D5DD; font-size: 1rem;">
+        <div class="form-group">
+          <label>Ciudad</label>
+          <input type="text" class="pm-input" [(ngModel)]="usuarioEditado.ciudad">
         </div>
 
-        <div style="display: flex; gap: 10px;">
-          <button class="pm-btn-primary" style="flex: 1; border-radius: 12px; padding: 14px; font-weight: 700; font-size: 1rem; border: none; color: white;" (click)="guardarCambios()" [disabled]="guardando">
+        <div class="btn-row">
+          <button class="pm-btn-primary" (click)="guardarCambios()" [disabled]="guardando">
             <ion-icon name="save-outline"></ion-icon> Guardar
           </button>
-          <button class="pm-btn-white" style="flex: 1; border-radius: 12px; padding: 14px; font-weight: 700; font-size: 1rem; border: 1.5px solid #D0D5DD; background: white; color: #344054;" (click)="cancelarEdicion()">
+          <button class="pm-btn-white" (click)="cancelarEdicion()">
             <ion-icon name="close-circle-outline"></ion-icon> Cancelar
           </button>
         </div>
@@ -79,7 +81,7 @@
 
     <!-- TARJETA SIN SESIÓN -->
     <ng-template #noUser>
-      <div class="no-session-card">
+      <div class="no-session-card animate-fade-in">
         <ion-icon name="person-circle-sharp" class="big-icon"></ion-icon>
         <h2>No has iniciado sesión</h2>
         <p>Inicia sesión o regístrate para publicar mascotas, solicitar adopciones y gestionar tu cuenta.</p>
@@ -91,7 +93,7 @@
     </ng-template>
 
     <!-- Configuración e Información -->
-    <div class="settings-card" *ngIf="authService.estaAutenticado">
+    <div class="settings-card animate-fade-in stagger-1" *ngIf="authService.estaAutenticado">
       <h3>Acciones de Cuenta</h3>
 
       <div class="setting-item" (click)="cerrarSesion()">
@@ -99,13 +101,12 @@
           <ion-icon name="log-out-outline" class="icon-danger"></ion-icon>
           <div>
             <strong>Cerrar Sesión</strong>
-            <p>Finalizar sesión actual en este dispositivo</p>
+            <p>Finalizar sesión en este dispositivo</p>
           </div>
         </div>
         <ion-icon name="chevron-forward-outline"></ion-icon>
       </div>
     </div>
-
 
   </div>
 </ion-content>

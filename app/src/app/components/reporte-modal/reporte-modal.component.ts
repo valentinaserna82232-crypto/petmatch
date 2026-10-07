@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ModalController, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { closeCircleOutline, paperPlaneOutline, shieldCheckmarkOutline, warningOutline, cameraOutline, cloudUploadOutline } from 'ionicons/icons';
+import { closeCircleOutline, paperPlaneOutline, shieldCheckmarkOutline, warningOutline, cameraOutline, cloudUploadOutline, locationOutline } from 'ionicons/icons';
 import { MascotasService } from '../../services/mascotas.service';
 import { AuthService } from '../../services/auth.service';
 
@@ -26,7 +26,7 @@ import { AuthService } from '../../services/auth.service';
     </ion-header>
 
     <ion-content class="report-content">
-      <div class="report-box">
+      <div class="report-box animate-slide-up">
 
         <!-- Selector de Tipo de Reporte -->
         <div class="type-selector">
@@ -113,7 +113,13 @@ import { AuthService } from '../../services/auth.service';
 
         <div class="form-group">
           <label>Ubicación Exacta *</label>
-          <input type="text" [(ngModel)]="ubicacion" placeholder="Ej: Carrera 15 con Calle 85, Barrio Chapinero..." class="pm-input" />
+          <div style="display: flex; gap: 8px;">
+            <input type="text" [(ngModel)]="ubicacion" placeholder="Ej: Carrera 15 con Calle 85, Barrio Chapinero..." class="pm-input" style="flex: 1;" />
+            <button type="button" class="pm-btn-outline" (click)="abrirMapaUbicacion()" style="padding: 0 16px; border-radius: 12px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--color-border); background: var(--color-surface); cursor: pointer;" title="Seleccionar en el mapa">
+              <ion-icon name="location-outline" style="font-size: 1.2rem; color: var(--color-primary);"></ion-icon>
+            </button>
+          </div>
+          <small *ngIf="lat && lng" style="color: var(--color-text-muted); display: block; margin-top: 4px; font-family: monospace;">Lat: {{ lat | number:'1.4-4' }}, Lng: {{ lng | number:'1.4-4' }}</small>
         </div>
 
         <!-- FOTO DE EVIDENCIA -->
@@ -166,187 +172,207 @@ import { AuthService } from '../../services/auth.service';
   `,
   styles: [`
     .report-content {
-      --background: #F4F9FD;
+      --background: var(--color-bg);
     }
     .report-box {
-      padding: 20px;
+      padding: var(--space-4);
     }
     .type-selector {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      background: #E0F7FA;
+      gap: var(--space-2);
+      background: var(--color-surface);
       padding: 6px;
-      border-radius: 16px;
-      margin-bottom: 16px;
+      border-radius: var(--radius-lg);
+      margin-bottom: var(--space-4);
+      border: 1px solid var(--color-border);
     }
     .type-selector button {
       border: none;
       background: transparent;
       padding: 10px;
-      border-radius: 12px;
+      border-radius: var(--radius-md);
       font-weight: 700;
-      color: #00C2E8;
+      color: var(--color-text-muted);
       display: flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
       cursor: pointer;
       font-size: 0.85rem;
+      transition: transform 300ms var(--ease-spring), background-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+    }
+    .type-selector button:active {
+      transform: scale(0.95);
     }
     .type-selector button.active {
-      background: #FFFFFF;
-      color: #101828;
-      box-shadow: 0 4px 12px rgba(0, 194, 232, 0.15);
+      background: var(--color-primary-subtle);
+      color: var(--color-primary-active);
+      box-shadow: var(--shadow-sm);
     }
     .type-selector button.danger-tab.active {
-      background: #FEF3F2;
-      color: #F04438;
-      box-shadow: 0 4px 12px rgba(240, 68, 56, 0.15);
+      background: #fef2f2;
+      color: var(--color-danger);
+      box-shadow: var(--shadow-sm);
     }
     .anonymous-banner {
       display: flex;
-      gap: 10px;
+      gap: var(--space-3);
       align-items: center;
-      background: #E0F7FA;
-      color: #00838F;
-      padding: 12px;
-      border-radius: 14px;
-      margin-bottom: 16px;
-      font-size: 0.8rem;
+      background: var(--color-primary-subtle);
+      color: var(--color-primary-active);
+      padding: var(--space-3);
+      border-radius: var(--radius-md);
+      margin-bottom: var(--space-4);
+      font-size: 0.85rem;
+      border: 1px solid #bae6fd;
       ion-icon {
-        font-size: 1.5rem;
+        font-size: 1.8rem;
       }
       strong {
         display: block;
-        font-size: 0.85rem;
+        font-size: 0.9rem;
+        font-weight: 800;
+        margin-bottom: 2px;
       }
       p {
-        margin: 2px 0 0 0;
-        opacity: 0.85;
+        margin: 0;
+        opacity: 0.9;
       }
-
       &.alert-danger {
-        background: #FEF3F2;
-        color: #B42318;
+        background: #fef2f2;
+        color: var(--color-danger);
+        border-color: #fecaca;
       }
     }
     .canales-atencion-box {
-      background: #FEF3F2;
-      border: 1px solid #FECDCA;
-      border-radius: 14px;
-      padding: 14px;
-      margin-bottom: 16px;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      border-radius: var(--radius-md);
+      padding: var(--space-3);
+      margin-bottom: var(--space-4);
     }
     .canales-header {
       display: flex;
       align-items: center;
-      gap: 8px;
-      color: #B42318;
-      font-size: 0.9rem;
+      gap: var(--space-2);
+      color: var(--color-danger);
+      font-size: 0.95rem;
       margin-bottom: 6px;
-      ion-icon { font-size: 1.3rem; }
+      font-weight: 800;
+      ion-icon { font-size: 1.4rem; }
     }
     .canales-intro {
-      font-size: 0.8rem;
-      color: #7A271A;
-      margin: 0 0 8px 0;
-      line-height: 1.3;
+      font-size: 0.85rem;
+      color: #7f1d1d;
+      margin: 0 0 var(--space-2) 0;
+      line-height: 1.4;
     }
     .canales-list {
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: var(--space-2);
     }
     .canal-item {
       display: flex;
       align-items: center;
-      gap: 8px;
-      font-size: 0.82rem;
-      color: #101828;
-      background: #FFFFFF;
-      padding: 6px 10px;
-      border-radius: 8px;
-      border: 1px solid #FEE4E2;
+      gap: var(--space-2);
+      font-size: 0.85rem;
+      color: var(--color-text-main);
+      background: var(--color-surface);
+      padding: 8px 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--color-border);
+      box-shadow: var(--shadow-sm);
     }
     .canal-badge {
-      font-weight: 700;
+      font-weight: 800;
       font-size: 0.75rem;
-      padding: 2px 6px;
-      border-radius: 6px;
+      padding: 4px 8px;
+      border-radius: var(--radius-sm);
       white-space: nowrap;
     }
-    .canal-badge.emg { background: #FEE4E2; color: #D92D20; }
-    .canal-badge.fel { background: #FEF0C7; color: #B54708; }
-    .canal-badge.mun { background: #E0F2FE; color: #026AA2; }
+    .canal-badge.emg { background: #fee2e2; color: #b91c1c; }
+    .canal-badge.fel { background: #fef3c7; color: #b45309; }
+    .canal-badge.mun { background: #e0f2fe; color: #0369a1; }
     .canales-disclaimer {
       display: block;
-      margin-top: 8px;
-      font-size: 0.72rem;
-      color: #912018;
+      margin-top: var(--space-3);
+      font-size: 0.75rem;
+      color: #991b1b;
       font-style: italic;
     }
     .specify-box {
-      background: #E0F7FA;
-      padding: 12px;
-      border-radius: 14px;
+      background: var(--color-primary-subtle);
+      padding: var(--space-3);
+      border-radius: var(--radius-md);
+      border: 1px solid #bae6fd;
     }
     .specify-input {
-      border-color: #00C2E8 !important;
+      border-color: var(--color-primary) !important;
     }
     .form-group {
-      margin-bottom: 16px;
+      margin-bottom: var(--space-4);
     }
     .form-group label {
       display: block;
-      font-size: 0.85rem;
+      font-size: 0.9rem;
       font-weight: 700;
-      color: #344054;
-      margin-bottom: 6px;
+      color: var(--color-text-main);
+      margin-bottom: var(--space-2);
     }
     .required-photo-label {
-      color: #00C2E8 !important;
+      color: var(--color-primary) !important;
       display: flex !important;
       align-items: center;
       gap: 6px;
     }
     .photo-input {
-      border-color: #00C2E8 !important;
+      border-color: var(--color-primary) !important;
     }
     .photo-hint {
-      font-size: 0.75rem;
-      color: #667085;
-      margin-top: 4px;
+      font-size: 0.8rem;
+      color: var(--color-text-muted);
+      margin-top: 6px;
       display: block;
     }
     .pm-input {
       width: 100%;
-      padding: 12px 16px;
-      border-radius: 12px;
-      border: 1px solid #D0D5DD;
-      background: #FFFFFF;
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--color-border);
+      background: var(--color-surface);
       font-size: 0.95rem;
       outline: none;
+      color: var(--color-text-main);
+      transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+      &:focus {
+        border-color: var(--color-primary);
+        box-shadow: 0 0 0 3px var(--color-primary-subtle);
+      }
     }
     .checkbox-group {
-      margin-bottom: 20px;
+      margin-bottom: var(--space-5);
     }
     .custom-checkbox {
       display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 0.82rem;
+      align-items: flex-start;
+      gap: var(--space-2);
+      font-size: 0.9rem;
       font-weight: 600;
-      color: #344054;
+      color: var(--color-text-main);
       cursor: pointer;
+      line-height: 1.4;
+      input {
+        margin-top: 2px;
+      }
     }
     .full-width {
       width: 100%;
-      margin-top: 10px;
     }
     .danger-btn {
-      background: linear-gradient(135deg, #F04438 0%, #FDA29B 100%) !important;
-      box-shadow: 0 8px 20px rgba(240, 68, 56, 0.3) !important;
+      background: var(--color-danger) !important;
+      color: white !important;
     }
     .upload-area {
       display: flex;
@@ -354,47 +380,55 @@ import { AuthService } from '../../services/auth.service';
       align-items: center;
       justify-content: center;
       gap: 6px;
-      border: 2px dashed #00C2E8;
-      border-radius: 14px;
-      padding: 18px 12px;
+      border: 2px dashed var(--color-primary);
+      border-radius: var(--radius-md);
+      padding: 24px 16px;
       cursor: pointer;
-      background: #F0FAFE;
-      margin: 8px 0 4px;
-      transition: background 0.2s;
-      ion-icon { font-size: 2rem; color: #00C2E8; }
-      span { font-size: 0.85rem; color: #344054; font-weight: 600; text-align: center; }
-      .upload-hint { font-size: 0.75rem; color: #98A2B3; font-weight: 400; }
-      &:hover { background: #DFF6FD; }
+      background: var(--color-primary-subtle);
+      margin: 8px 0;
+      transition: background var(--transition-fast);
+      ion-icon { font-size: 2.2rem; color: var(--color-primary); }
+      span { font-size: 0.9rem; color: var(--color-text-main); font-weight: 700; text-align: center; }
+      .upload-hint { font-size: 0.8rem; color: var(--color-text-muted); font-weight: 500; }
+      @media (hover: hover) {
+        &:hover { background: #bae6fd; }
+      }
     }
     .img-preview-box {
       position: relative;
-      margin-bottom: 10px;
-      border-radius: 14px;
+      margin-bottom: var(--space-3);
+      border-radius: var(--radius-md);
       overflow: hidden;
-      border: 2px solid #E0F7FA;
+      border: 2px solid var(--color-border);
+      box-shadow: var(--shadow-sm);
     }
     .img-preview {
       width: 100%;
-      height: 160px;
+      height: 200px;
       object-fit: cover;
       display: block;
     }
     .remove-img-btn {
       position: absolute;
       top: 8px; right: 8px;
-      background: rgba(0,0,0,0.55);
-      color: #fff;
+      background: rgba(0,0,0,0.6);
+      color: white;
       border: none;
-      border-radius: 8px;
-      padding: 4px 10px;
-      font-size: 0.78rem;
+      border-radius: var(--radius-sm);
+      padding: 6px 12px;
+      font-size: 0.8rem;
+      font-weight: 700;
       cursor: pointer;
+      backdrop-filter: blur(4px);
+      transition: transform 300ms var(--ease-spring);
     }
+    .remove-img-btn:active { transform: scale(0.92); }
     .url-separator {
       text-align: center;
-      font-size: 0.75rem;
-      color: #98A2B3;
-      margin: 8px 0 4px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--color-text-muted);
+      margin: var(--space-3) 0;
     }
   `]
 })
@@ -405,6 +439,8 @@ export class ReporteModalComponent {
   esOtroEspecie = false;
   especieEspecifica = '';
   ubicacion = '';
+  lat: number | undefined;
+  lng: number | undefined;
   imagen_evidencia = 'https://images.unsplash.com/photo-1548767797-d8c844163c4c?auto=format&fit=crop&w=800&q=80';
   imagenPreview: string | null = 'https://images.unsplash.com/photo-1548767797-d8c844163c4c?auto=format&fit=crop&w=800&q=80';
   subiendoImagen = false;
@@ -416,7 +452,7 @@ export class ReporteModalComponent {
     private mascotasService: MascotasService,
     private authService: AuthService
   ) {
-    addIcons({ closeCircleOutline, paperPlaneOutline, shieldCheckmarkOutline, warningOutline, cameraOutline, cloudUploadOutline });
+    addIcons({ closeCircleOutline, paperPlaneOutline, shieldCheckmarkOutline, warningOutline, cameraOutline, cloudUploadOutline, locationOutline });
   }
 
   onArchivoSeleccionado(event: Event) {
@@ -495,6 +531,8 @@ export class ReporteModalComponent {
       nombre_animal: tituloCompleto,
       especie: especieFinal,
       ubicacion: this.ubicacion,
+      lat: this.lat,
+      lng: this.lng,
       descripcion: this.descripcion,
       imagen_evidencia: this.imagen_evidencia,
       nombre_usuario: reportante,
@@ -516,5 +554,42 @@ export class ReporteModalComponent {
       alert(mensajeExito);
       this.modalCtrl.dismiss();
     });
+  }
+
+  async abrirMapaUbicacion() {
+    const { MapaPage } = await import('../../mapa/mapa.page');
+    const modal = await this.modalCtrl.create({
+      component: MapaPage,
+      componentProps: {
+        modoSeleccion: true,
+        startLat: this.lat,
+        startLng: this.lng
+      },
+      cssClass: 'map-picker-modal'
+    });
+
+    await modal.present();
+    const { data } = await modal.onDidDismiss();
+    
+    if (data && data.lat !== undefined && data.lng !== undefined) {
+      this.lat = data.lat;
+      this.lng = data.lng;
+      
+      // Intentar obtener dirección aproximada
+      try {
+        const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${this.lat}&lon=${this.lng}&zoom=16`);
+        const json = await response.json();
+        if (json && json.display_name) {
+          // Extraemos partes más relevantes (barrio, municipio)
+          const parts = json.display_name.split(',').slice(0, 3);
+          this.ubicacion = parts.join(', ');
+        } else {
+          this.ubicacion = `Ubicación en el mapa (${this.lat!.toFixed(4)}, ${this.lng!.toFixed(4)})`;
+        }
+      } catch (e) {
+        console.warn('No se pudo obtener dirección:', e);
+        this.ubicacion = `Ubicación en el mapa (${this.lat!.toFixed(4)}, ${this.lng!.toFixed(4)})`;
+      }
+    }
   }
 }

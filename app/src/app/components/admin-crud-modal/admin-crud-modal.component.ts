@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ModalController, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { closeCircleOutline, saveOutline, trashOutline, cloudUploadOutline, imageOutline } from 'ionicons/icons';
+import { closeCircleOutline, saveOutline, trashOutline, cloudUploadOutline, imageOutline, locationOutline } from 'ionicons/icons';
 import { Mascota, MascotasService } from '../../services/mascotas.service';
 import { AuthService } from '../../services/auth.service';
 
@@ -79,7 +79,13 @@ import { AuthService } from '../../services/auth.service';
 
         <div class="form-group col-span-2">
           <label>Ubicación / Ciudad</label>
-          <input type="text" [(ngModel)]="form.ubicacion" placeholder="Ej: Rionegro, Medellín, Bogotá..." class="pm-input" />
+          <div style="display: flex; gap: 8px;">
+            <input type="text" [(ngModel)]="form.ubicacion" placeholder="Ej: Rionegro, Medellín, Bogotá..." class="pm-input" style="flex: 1;" />
+            <button type="button" class="pm-btn-outline" (click)="abrirMapaUbicacion()" style="padding: 0 16px; border-radius: 12px; display: flex; align-items: center; justify-content: center; border: 1px solid #D0D5DD; background: #fff; cursor: pointer;" title="Seleccionar en el mapa">
+              <ion-icon name="location-outline" style="font-size: 1.2rem; color: var(--color-primary);"></ion-icon>
+            </button>
+          </div>
+          <small *ngIf="form.lat && form.lng" style="color: #667085; display: block; margin-top: 4px; font-family: monospace;">Lat: {{ form.lat | number:'1.4-4' }}, Lng: {{ form.lng | number:'1.4-4' }}</small>
         </div>
         
         <div class="form-group col-span-2">
@@ -392,7 +398,9 @@ export class AdminCrudModalComponent implements OnInit {
     peso: '4Kg',
     vacunado: 'Al día',
     descripcion: '',
-    ubicacion: 'A 2km de distancia',
+    ubicacion: '',
+    lat: undefined,
+    lng: undefined,
     imagen: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=800&q=80',
     responsable_nombre: 'Fundación PetMatch',
     tipo_caso: 'adopcion_directa',
@@ -403,7 +411,7 @@ export class AdminCrudModalComponent implements OnInit {
     private modalCtrl: ModalController,
     private mascotasService: MascotasService
   ) {
-    addIcons({ closeCircleOutline, saveOutline, trashOutline, cloudUploadOutline, imageOutline });
+    addIcons({ closeCircleOutline, saveOutline, trashOutline, cloudUploadOutline, imageOutline, locationOutline });
   }
 
   ngOnInit() {
@@ -534,6 +542,42 @@ export class AdminCrudModalComponent implements OnInit {
             this.modalCtrl.dismiss({ reload: true });
           }
         });
+      }
+    }
+  }
+
+  async abrirMapaUbicacion() {
+    const { MapaPage } = await import('../../mapa/mapa.page');
+    const modal = await this.modalCtrl.create({
+      component: MapaPage,
+      componentProps: {
+        modoSeleccion: true,
+        startLat: this.form.lat,
+        startLng: this.form.lng
+      },
+      cssClass: 'map-picker-modal'
+    });
+
+    await modal.present();
+    const { data } = await modal.onDidDismiss();
+    
+    if (data && data.lat !== undefined && data.lng !== undefined) {
+      this.form.lat = data.lat;
+      this.form.lng = data.lng;
+      
+      // Intentar obtener dirección aproximada
+      try {
+        const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${this.form.lat}&lon=${this.form.lng}&zoom=16`);
+        const json = await response.json();
+        if (json && json.display_name) {
+          const parts = json.display_name.split(',').slice(0, 3);
+          this.form.ubicacion = parts.join(', ');
+        } else {
+          this.form.ubicacion = `Ubicación en el mapa (${this.form.lat!.toFixed(4)}, ${this.form.lng!.toFixed(4)})`;
+        }
+      } catch (e) {
+        console.warn('No se pudo obtener dirección:', e);
+        this.form.ubicacion = `Ubicación en el mapa (${this.form.lat!.toFixed(4)}, ${this.form.lng!.toFixed(4)})`;
       }
     }
   }

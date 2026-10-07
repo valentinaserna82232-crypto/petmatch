@@ -275,6 +275,8 @@ switch ($method) {
         $vacunado = isset($input['vacunado']) ? trim($input['vacunado']) : 'Al día';
         $descripcion = isset($input['descripcion']) ? trim($input['descripcion']) : '';
         $ubicacion = isset($input['ubicacion']) ? trim($input['ubicacion']) : 'A 2km de distancia';
+        $lat = isset($input['lat']) ? floatval($input['lat']) : null;
+        $lng = isset($input['lng']) ? floatval($input['lng']) : null;
         $imagen = isset($input['imagen']) ? trim($input['imagen']) : (isset($input['foto']) ? trim($input['foto']) : '');
         $responsable_nombre = isset($input['responsable_nombre']) ? trim($input['responsable_nombre']) : 'PetMatch Care';
         
@@ -333,8 +335,8 @@ switch ($method) {
         $fechaLimiteRevision = ($tipoCaso === 'encontrado' || $estadoInicial === 'Buscando propietario') ? date('Y-m-d H:i:s', strtotime('+30 days')) : null;
 
         if ($hasAnimales) {
-            $stmt = $conexion->prepare("INSERT INTO animales (usuario_id, nombre, especie, raza, edad, sexo, estado, tipo_caso, fecha_reporte, fecha_limite_revision, descripcion, ubicacion, foto) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?)");
-            $stmt->bind_param("isssisssssss", $usuario_id, $nombre, $especie, $raza, $edadInt, $genero, $estadoInicial, $tipoCaso, $fechaLimiteRevision, $descripcion, $ubicacion, $imagen);
+            $stmt = $conexion->prepare("INSERT INTO animales (usuario_id, nombre, especie, raza, edad, sexo, estado, tipo_caso, fecha_reporte, fecha_limite_revision, descripcion, ubicacion, foto, lat, lng) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param("isssisssssssdd", $usuario_id, $nombre, $especie, $raza, $edadInt, $genero, $estadoInicial, $tipoCaso, $fechaLimiteRevision, $descripcion, $ubicacion, $imagen, $lat, $lng);
             if ($stmt->execute()) {
                 $insertId = $stmt->insert_id;
                 

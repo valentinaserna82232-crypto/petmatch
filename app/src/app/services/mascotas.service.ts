@@ -40,6 +40,8 @@ export interface Mascota {
   vacunado?: string;
   descripcion: string;
   ubicacion: string;
+  lat?: number;
+  lng?: number;
   imagen: string;
   es_destacado?: boolean;
   responsable_nombre?: string;
@@ -61,6 +63,8 @@ export interface Avistamiento {
   especie: string;
   descripcion: string;
   ubicacion: string;
+  lat?: number;
+  lng?: number;
   imagen_evidencia?: string;
   es_anonimo?: boolean;
   tipo_reporte?: 'avistamiento' | 'maltrato' | 'presunto_maltrato' | 'encontrado' | 'perdido' | 'presunto_abandono';

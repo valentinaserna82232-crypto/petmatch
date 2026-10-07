@@ -1,0 +1,95 @@
+<ion-header class="ion-no-border">
+  <ion-toolbar style="--background: var(--color-bg); color: var(--color-text-main);">
+    <ion-buttons slot="start" *ngIf="modoSeleccion">
+      <ion-button (click)="cancelarSeleccion()">
+        <ion-icon name="close-outline"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+    <ion-title style="font-weight: 800; font-size: 1.3rem;">
+      {{ modoSeleccion ? 'Seleccionar Ubicación' : 'Mapa PetMatch' }}
+    </ion-title>
+    <ion-buttons slot="end" *ngIf="!modoSeleccion">
+      <ion-button (click)="toggleFiltros()">
+        <ion-icon name="filter-outline"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="mapa-content">
+  
+  <div class="map-wrapper">
+    <div id="map-container" class="leaflet-map animate-fade-in"></div>
+
+    <!-- Leyenda Flotante -->
+    <div class="map-legend animate-slide-up" *ngIf="!modoSeleccion">
+      <div class="legend-title">Leyenda</div>
+      <div class="legend-item"><span class="color-dot" style="background: #10b981;"></span> Adopción</div>
+      <div class="legend-item"><span class="color-dot" style="background: #3b82f6;"></span> Perdido</div>
+      <div class="legend-item"><span class="color-dot" style="background: #f97316;"></span> Encontrado</div>
+      <div class="legend-item"><span class="color-dot" style="background: #8b5cf6;"></span> Abandonado</div>
+      <div class="legend-item"><span class="color-dot" style="background: #ef4444;"></span> Posible maltrato</div>
+    </div>
+    
+    <div class="selection-footer animate-slide-up" *ngIf="modoSeleccion">
+      <button class="pm-btn-primary full-width" (click)="confirmarSeleccion()" [disabled]="!selectionMarker" style="margin: 16px;">
+        <ion-icon name="location-outline"></ion-icon> Confirmar Ubicación
+      </button>
+    </div>
+  </div>
+
+  <!-- Panel de Filtros Flotante (BottomSheet style) -->
+  <div class="filters-panel" [class.open]="filtrosAbiertos">
+    <div class="filters-header">
+      <h3>Filtros de Mapa</h3>
+      <button class="close-btn" (click)="toggleFiltros()">
+        <ion-icon name="close-outline"></ion-icon>
+      </button>
+    </div>
+
+    <div class="filters-body">
+      <div class="form-group">
+        <label>Especie</label>
+        <select class="pm-input" [(ngModel)]="filtroEspecie" (change)="aplicarFiltros()">
+          <option value="Todas">Todas</option>
+          <option value="Perro">Perro</option>
+          <option value="Gato">Gato</option>
+          <option value="Ave">Ave</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label>Zona</label>
+        <select class="pm-input" [(ngModel)]="filtroZona" (change)="aplicarFiltros()">
+          <option value="Todas">Todas (Rionegro)</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label>Estado / Categoría</label>
+        <select class="pm-input" [(ngModel)]="filtroEstado" (change)="aplicarFiltros()">
+          <option value="Todos">Todos</option>
+          <option value="Adopción">En Adopción</option>
+          <option value="Perdido">Perdidos</option>
+          <option value="Encontrado">Encontrados</option>
+          <option value="Abandonado">Abandonados</option>
+          <option value="Posible maltrato">Posible Maltrato</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="filters-footer">
+      <div class="results-counter">
+        <strong>{{ filteredMarkers.length }}</strong> resultados encontrados
+      </div>
+      <div class="filter-actions">
+        <button class="pm-btn-outline clear-btn" (click)="limpiarFiltros()">Limpiar</button>
+        <button class="pm-btn-primary apply-btn" (click)="toggleFiltros()">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Overlay oscuro cuando el panel de filtros está abierto -->
+  <div class="filters-overlay" *ngIf="filtrosAbiertos" (click)="toggleFiltros()"></div>
+
+</ion-content>

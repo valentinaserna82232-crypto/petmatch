@@ -1,0 +1,426 @@
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, Input } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { 
+  IonHeader, 
+  IonToolbar, 
+  IonTitle, 
+  IonContent, 
+  IonButton,
+  IonButtons, 
+  IonIcon,
+  ModalController
+} from '@ionic/angular';
+import { addIcons } from 'ionicons';
+import { filterOutline, refreshOutline, locationOutline, optionsOutline, closeOutline } from 'ionicons/icons';
+import * as L from 'leaflet';
+import { MascotasService, Mascota } from '../services/mascotas.service';
+import { MascotaModalComponent } from '../components/mascota-modal/mascota-modal.component';
+
+// Define marker colors based on category
+const CATEGORY_COLORS: { [key: string]: string } = {
+  'adopcion': '#10b981', // green (Adopción)
+  'perdido': '#3b82f6',  // blue (Perdido)
+  'encontrado': '#f97316', // orange (Encontrado)
+  'presunto_abandono': '#8b5cf6', // purple (Abandonado)
+  'maltrato': '#ef4444' // red (Posible maltrato)
+};
+
+interface MapMarker {
+  id: number;
+  lat: number;
+  lng: number;
+  mascota: Mascota;
+  category: string;
+}
+
+@Component({
+  selector: 'app-mapa',
+  templateUrl: './mapa.page.html',
+  styleUrls: ['./mapa.page.scss'],
+  standalone: true,
+  imports: [CommonModule, FormsModule, IonHeader, IonToolbar, IonTitle, IonContent, IonButton, IonButtons, IonIcon]
+})
+export class MapaPage implements OnInit, OnDestroy {
+  map: L.Map | undefined;
+  markerClusterGroup: L.LayerGroup | undefined;
+  userMarker: L.Marker | undefined;
+  userCircle: L.Circle | undefined;
+  userLat: number | undefined;
+  userLng: number | undefined;
+  
+  mascotas: Mascota[] = [];
+  mapMarkers: MapMarker[] = [];
+  
+  // Filters
+  filtroEspecie: string = 'Todas';
+  filtroZona: string = 'Todas'; // Rionegro by default in dummy
+  filtroEstado: string = 'Todos';
+  
+  filtrosAbiertos: boolean = false;
+
+  // Selección de Ubicación
+  @Input() modoSeleccion: boolean = false;
+  @Input() startLat: number | undefined;
+  @Input() startLng: number | undefined;
+  selectionMarker: L.Marker | undefined;
+
+  constructor(
+    private mascotasService: MascotasService,
+    private modalCtrl: ModalController,
+    private cdr: ChangeDetectorRef
+  ) {
+    addIcons({ filterOutline, refreshOutline, locationOutline, optionsOutline, closeOutline });
+  }
+
+  ngOnInit() {
+    this.mascotasService.mascotas$.subscribe(lista => {
+      this.mascotas = lista;
+      this.generateDummyCoordinates();
+      this.renderMarkers();
+      this.cdr.detectChanges();
+    });
+  }
+
+  ionViewDidEnter() {
+    if (!this.map) {
+      this.initMap();
+    } else {
+      this.map.invalidateSize();
+    }
+    this.locateUser();
+  }
+
+  ngOnDestroy() {
+    if (this.map) {
+      this.map.remove();
+      this.map = undefined;
+    }
+  }
+
+  // Genera coordenadas ficticias consistentes basadas en el ID alrededor de Rionegro, Antioquia
+  generateDummyCoordinates() {
+    const baseLat = 6.1551;
+    const baseLng = -75.3737;
+    
+    this.mapMarkers = this.mascotas.map(m => {
+      let lat = m.lat;
+      let lng = m.lng;
+      
+      if (lat === undefined || lat === null || lng === undefined || lng === null) {
+        // Usar el ID para crear un offset determinista
+        const seed1 = Math.sin(m.id * 12.9898) * 43758.5453;
+        const seed2 = Math.cos(m.id * 78.233) * 43758.5453;
+        
+        const latOffset = (seed1 - Math.floor(seed1) - 0.5) * 0.04; // aprox +/- 4km
+        const lngOffset = (seed2 - Math.floor(seed2) - 0.5) * 0.04;
+        lat = baseLat + latOffset;
+        lng = baseLng + lngOffset;
+      }
+      
+      return {
+        id: m.id,
+        lat: lat,
+        lng: lng,
+        mascota: m,
+        category: this.getCategory(m)
+      };
+    });
+  }
+
+  getCategory(m: Mascota): string {
+    if (m.estado === 'Disponible para adopción' || m.estado === 'En proceso de adopción') {
+      return 'adopcion';
+    }
+    if (m.tipo_caso === 'maltrato' || m.tipo_caso === 'presunto_maltrato') return 'maltrato';
+    if (m.tipo_caso === 'presunto_abandono') return 'presunto_abandono';
+    if (m.tipo_caso === 'encontrado') return 'encontrado';
+    if (m.tipo_caso === 'perdido') return 'perdido';
+    return 'adopcion'; // fallback
+  }
+
+  get filteredMarkers() {
+    return this.mapMarkers.filter(marker => {
+      // Filtro Especie
+      if (this.filtroEspecie !== 'Todas' && marker.mascota.especie.toLowerCase() !== this.filtroEspecie.toLowerCase()) {
+        return false;
+      }
+      
+      // Filtro Estado/Categoría
+      if (this.filtroEstado !== 'Todos') {
+        const estadoFilterMap: any = {
+          'Adopción': 'adopcion',
+          'Perdido': 'perdido',
+          'Encontrado': 'encontrado',
+          'Abandonado': 'presunto_abandono',
+          'Posible maltrato': 'maltrato'
+        };
+        const targetCat = estadoFilterMap[this.filtroEstado];
+        if (marker.category !== targetCat) {
+          return false;
+        }
+      }
+      
+      // Zona es dummy, todos están en Rionegro
+      return true;
+    });
+  }
+
+  initMap() {
+    let initialLat = 6.1551;
+    let initialLng = -75.3737;
+    let initialZoom = 13;
+
+    if (this.modoSeleccion && this.startLat !== undefined && this.startLng !== undefined) {
+      initialLat = this.startLat;
+      initialLng = this.startLng;
+      initialZoom = 15;
+    }
+
+    this.map = L.map('map-container').setView([initialLat, initialLng], initialZoom);
+    
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(this.map);
+    
+    this.markerClusterGroup = L.layerGroup().addTo(this.map);
+    
+    // Fix for Leaflet default icon issues in Angular/Webpack
+    const iconRetinaUrl = 'assets/marker-icon-2x.png';
+    const iconUrl = 'assets/marker-icon.png';
+    const shadowUrl = 'assets/marker-shadow.png';
+    const iconDefault = L.icon({
+      iconRetinaUrl,
+      iconUrl,
+      shadowUrl,
+      iconSize: [25, 41],
+      iconAnchor: [12, 41],
+      popupAnchor: [1, -34],
+      tooltipAnchor: [16, -28],
+      shadowSize: [41, 41]
+    });
+    L.Marker.prototype.options.icon = iconDefault;
+
+    if (this.modoSeleccion) {
+      if (this.startLat !== undefined && this.startLng !== undefined) {
+        this.colocarMarcadorSeleccion(this.startLat, this.startLng);
+      }
+      this.map.on('click', (e: L.LeafletMouseEvent) => {
+        this.colocarMarcadorSeleccion(e.latlng.lat, e.latlng.lng);
+      });
+    } else {
+      this.renderMarkers();
+    }
+  }
+
+  colocarMarcadorSeleccion(lat: number, lng: number) {
+    if (!this.map) return;
+    if (this.selectionMarker) {
+      this.selectionMarker.setLatLng([lat, lng]);
+    } else {
+      this.selectionMarker = L.marker([lat, lng], { draggable: true }).addTo(this.map);
+      this.selectionMarker.on('dragend', (event) => {
+        const position = event.target.getLatLng();
+        this.selectionMarker?.setLatLng(position);
+        this.cdr.detectChanges();
+      });
+    }
+    this.cdr.detectChanges();
+  }
+
+  cancelarSeleccion() {
+    this.modalCtrl.dismiss();
+  }
+
+  confirmarSeleccion() {
+    if (this.selectionMarker) {
+      const pos = this.selectionMarker.getLatLng();
+      this.modalCtrl.dismiss({
+        lat: pos.lat,
+        lng: pos.lng
+      });
+    }
+  }
+
+  locateUser() {
+    if (!navigator.geolocation) {
+      console.warn('Geolocation is not supported by your browser');
+      return;
+    }
+    
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        this.userLat = position.coords.latitude;
+        this.userLng = position.coords.longitude;
+        const accuracy = position.coords.accuracy;
+        
+        if (this.map) {
+          if (this.userMarker) {
+            this.map.removeLayer(this.userMarker);
+          }
+          if (this.userCircle) {
+            this.map.removeLayer(this.userCircle);
+          }
+          
+          this.userMarker = L.marker([this.userLat, this.userLng], {
+            icon: L.divIcon({
+              className: 'pm-user-location-marker',
+              html: `<div style="width: 16px; height: 16px; background-color: #2563eb; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 4px rgba(0,0,0,0.4);"></div>`,
+              iconSize: [16, 16],
+              iconAnchor: [8, 8]
+            })
+          }).addTo(this.map).bindPopup('Tu ubicación actual');
+          
+          this.userCircle = L.circle([this.userLat, this.userLng], {
+            radius: accuracy,
+            color: '#3b82f6',
+            fillColor: '#3b82f6',
+            fillOpacity: 0.15,
+            weight: 1
+          }).addTo(this.map);
+          
+          // Opcional: centrar el mapa en el usuario (descomentar si se desea)
+          // this.map.setView([this.userLat, this.userLng], 14);
+          
+          this.updateDistances();
+        }
+      },
+      (error) => {
+        console.warn('Error getting location', error);
+      },
+      { enableHighAccuracy: true }
+    );
+  }
+
+  updateDistances() {
+    // Si queremos actualizar la UI con distancias calculadas en la vista principal
+    // Por ahora solo calculamos para la vista de detalle o actualizamos m.ubicacion
+    if (this.userLat !== undefined && this.userLng !== undefined) {
+      this.mapMarkers.forEach(m => {
+        const d = this.calculateDistance(this.userLat!, this.userLng!, m.lat, m.lng);
+        if (d < 1) {
+          m.mascota.ubicacion = `A ${Math.round(d * 1000)} m de ti`;
+        } else {
+          m.mascota.ubicacion = `A ${d.toFixed(1)} km de ti`;
+        }
+      });
+      // Re-render markers if necessary to update popup contents
+      this.renderMarkers();
+    }
+  }
+  
+  calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const R = 6371; // Radio de la tierra en km
+    const dLat = this.deg2rad(lat2 - lat1);
+    const dLon = this.deg2rad(lon2 - lon1);
+    const a = 
+      Math.sin(dLat/2) * Math.sin(dLat/2) +
+      Math.cos(this.deg2rad(lat1)) * Math.cos(this.deg2rad(lat2)) * 
+      Math.sin(dLon/2) * Math.sin(dLon/2)
+      ; 
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)); 
+    const d = R * c; 
+    return d;
+  }
+  
+  deg2rad(deg: number): number {
+    return deg * (Math.PI/180);
+  }
+
+  createCustomIcon(color: string) {
+    const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512" width="30" height="40">
+      <path fill="${color}" d="M172.268 501.67C26.97 291.031 0 269.413 0 192 0 85.961 85.961 0 192 0s192 85.961 192 192c0 77.413-26.97 99.031-172.268 309.67-9.535 13.774-29.93 13.773-39.464 0zM192 272c44.183 0 80-35.817 80-80s-35.817-80-80-80-80 35.817-80 80 35.817 80 80 80z"/>
+    </svg>`;
+    
+    return L.divIcon({
+      className: 'custom-map-marker',
+      html: svgIcon,
+      iconSize: [30, 40],
+      iconAnchor: [15, 40],
+      popupAnchor: [0, -40]
+    });
+  }
+
+  renderMarkers() {
+    if (!this.map || !this.markerClusterGroup) return;
+    
+    this.markerClusterGroup.clearLayers();
+    
+    const markersToRender = this.filteredMarkers;
+    
+    markersToRender.forEach(m => {
+      const color = CATEGORY_COLORS[m.category] || '#9ca3af';
+      
+      const marker = L.marker([m.lat, m.lng], {
+        icon: this.createCustomIcon(color)
+      });
+      
+      // Popup HTML content with a button that has a specific ID so we can bind a click event
+      const popupContent = document.createElement('div');
+      popupContent.className = 'pm-map-popup';
+      popupContent.innerHTML = `
+        <div class="popup-img-wrapper">
+          <img src="${m.mascota.imagen}" alt="${m.mascota.nombre}">
+          <span class="popup-badge" style="background: ${color}">${this.formatCategoryName(m.category)}</span>
+        </div>
+        <div class="popup-info">
+          <h3>${m.mascota.nombre}</h3>
+          <p class="popup-spec"><strong>${m.mascota.especie}</strong></p>
+          <p class="popup-loc"><ion-icon name="location-outline"></ion-icon> ${m.mascota.ubicacion}</p>
+          <button id="btn-detail-${m.id}" class="popup-btn">Ver detalle</button>
+        </div>
+      `;
+      
+      // Agregamos evento al botón del popup luego de crearlo
+      marker.bindPopup(popupContent);
+      
+      marker.on('popupopen', () => {
+        const btn = document.getElementById(`btn-detail-${m.id}`);
+        if (btn) {
+          btn.addEventListener('click', () => {
+            this.abrirDetalle(m.mascota);
+          });
+        }
+      });
+      
+      this.markerClusterGroup?.addLayer(marker);
+    });
+  }
+
+  formatCategoryName(cat: string): string {
+    switch (cat) {
+      case 'adopcion': return 'En Adopción';
+      case 'perdido': return 'Perdido';
+      case 'encontrado': return 'Encontrado';
+      case 'presunto_abandono': return 'Abandono';
+      case 'maltrato': return 'Maltrato';
+      default: return 'Reporte';
+    }
+  }
+
+  aplicarFiltros() {
+    this.filtrosAbiertos = false;
+    this.renderMarkers();
+    this.cdr.detectChanges();
+  }
+
+  limpiarFiltros() {
+    this.filtroEspecie = 'Todas';
+    this.filtroZona = 'Todas';
+    this.filtroEstado = 'Todos';
+    this.aplicarFiltros();
+  }
+
+  toggleFiltros() {
+    this.filtrosAbiertos = !this.filtrosAbiertos;
+  }
+
+  async abrirDetalle(mascota: Mascota) {
+    const modal = await this.modalCtrl.create({
+      component: MascotaModalComponent,
+      componentProps: { mascota },
+      cssClass: 'modal-mascota'
+    });
+    await modal.present();
+  }
+}

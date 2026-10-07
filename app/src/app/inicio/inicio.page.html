@@ -25,19 +25,14 @@
               <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80" alt="Profile" />
               <div class="badge-text">
                 <strong>{{ usuarioActual?.nombre }}</strong>
-                <span>{{ authService.esAdmin ? '🛡️ Admin' : '👤 Usuario' }}</span>
+                <span>{{ authService.esAdmin ? 'Admin' : 'Usuario' }}</span>
               </div>
-            </button>
-
-            <button class="logout-hdr-btn" (click)="cerrarSesion()" title="Cerrar Sesión Activa">
-              <ion-icon name="log-out-outline"></ion-icon>
-              <span>Salir</span>
             </button>
           </div>
         </ng-container>
 
         <ng-template #noAuth>
-          <button class="pm-btn-primary login-hdr-btn" (click)="abrirAuthModal()">
+          <button class="pm-btn-primary" (click)="abrirAuthModal()">
             <ion-icon name="log-in-outline"></ion-icon>
             <span>Iniciar Sesión</span>
           </button>
@@ -73,14 +68,14 @@
       </div>
       <button class="pm-btn-primary admin-btn" (click)="abrirPanelUsuariosAdmin()">
         <ion-icon name="people-outline"></ion-icon>
-        Gestión de Usuarios (Admin)
+        Gestión de Usuarios
       </button>
     </div>
 
 
 
     <!-- 1. FEATURED BANNER ("Pet of the Week") -->
-    <div class="featured-card">
+    <div class="featured-card animate-scale-in">
       <div class="featured-text">
         <span class="featured-tag">Mascota Destacada</span>
         <p class="featured-sub">Adopta, No Compres</p>
@@ -101,8 +96,8 @@
 
     <div class="categories-row">
       <button 
-        *ngFor="let cat of categorias" 
-        class="category-item" 
+        *ngFor="let cat of categorias; let i = index" 
+        class="category-item animate-slide-up stagger-{{(i % 5) + 1}}" 
         [class.active]="categoriaSeleccionada === cat.id"
         (click)="seleccionarCategoria(cat.id)"
       >
@@ -113,7 +108,7 @@
       </button>
 
       <button
-        class="category-item"
+        class="category-item animate-slide-up stagger-5"
         [class.active]="categoriaSeleccionada === 'Otros' || !!otraEspecieSeleccionada"
         (click)="toggleOtros()"
         aria-label="Mostrar otros animales"
@@ -139,54 +134,51 @@
     </div>
 
     <!-- 3. PET CARDS GRID -->
-    <div class="section-title-row" style="flex-direction: column; align-items: stretch; gap: 10px;">
-      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-        <div style="display: flex; align-items: center; gap: 10px;">
-          <h2 style="margin: 0;">{{ seccionPrincipal === 'adopciones' ? 'Adopciones' : ('Reportes (' + totalReportesActivos + ')') }}</h2>
-        </div>
+    <div class="section-header-block">
+      <div class="section-title-row">
+        <h2>{{ seccionPrincipal === 'adopciones' ? 'Adopciones' : ('Reportes (' + totalReportesActivos + ')') }}</h2>
         
-        <div style="display: flex; gap: 8px; align-items: center;">
+        <div class="action-buttons-group">
           <button class="consultar-btn-chip" type="button" (click)="consultarDatosYEstadisticas()" title="Volver a consultar base de datos">
             <ion-icon name="refresh-outline"></ion-icon>
             <span>Consultar</span>
           </button>
-          <!-- Botón Registrar Mascota (Requiere Iniciar Sesión) -->
-          <button class="pm-btn-primary add-pet-btn" type="button" (click)="abrirFormularioCrear()">
+          <button class="pm-btn-primary" type="button" (click)="abrirFormularioCrear()">
             <ion-icon name="add-circle-outline"></ion-icon>
-            <span>Publicar / Reportar</span>
+            <span>Publicar</span>
           </button>
         </div>
       </div>
 
       <!-- Navegación Principal de Módulos (Un solo clic) -->
-      <div style="display: flex; gap: 10px; margin-bottom: 6px; align-items: center; flex-wrap: wrap;">
-        <button class="pm-btn-white" type="button" [style.background]="seccionPrincipal === 'adopciones' ? '#00C2E8' : '#fff'" [style.color]="seccionPrincipal === 'adopciones' ? '#fff' : '#333'" (click)="setSeccionPrincipal('adopciones')">
+      <div class="module-nav-row">
+        <button class="pm-btn-white" [class.active-nav]="seccionPrincipal === 'adopciones'" type="button" (click)="setSeccionPrincipal('adopciones')">
           🏠 Adopciones
         </button>
-        <button class="pm-btn-white" type="button" [style.background]="seccionPrincipal === 'reportes' ? '#00C2E8' : '#fff'" [style.color]="seccionPrincipal === 'reportes' ? '#fff' : '#333'" (click)="setSeccionPrincipal('reportes')">
+        <button class="pm-btn-white" [class.active-nav]="seccionPrincipal === 'reportes'" type="button" (click)="setSeccionPrincipal('reportes')">
           🚨 Reportes
         </button>
 
-        <span *ngIf="seccionPrincipal === 'reportes'" class="reportes-total-badge" style="font-size: 0.88rem; font-weight: 700; color: #E26F20; background: #FFF4ED; border: 1px solid #FDB022; padding: 6px 12px; border-radius: 20px; display: inline-flex; align-items: center; gap: 6px;">
-          <ion-icon name="warning-outline"></ion-icon> Total de Reportes: {{ totalReportesActivos }}
+        <span *ngIf="seccionPrincipal === 'reportes'" class="stats-badge warning">
+          <ion-icon name="warning-outline"></ion-icon> Total Reportes: {{ totalReportesActivos }}
         </span>
-        <span *ngIf="seccionPrincipal === 'adopciones'" class="adopciones-total-badge" style="font-size: 0.88rem; font-weight: 700; color: #027A48; background: #ECFDF3; border: 1px solid #6CE9A6; padding: 6px 12px; border-radius: 20px; display: inline-flex; align-items: center; gap: 6px;">
-          <ion-icon name="paw"></ion-icon> Disponibles en Adopción: {{ totalMascotasDisponibles }}
+        <span *ngIf="seccionPrincipal === 'adopciones'" class="stats-badge success">
+          <ion-icon name="paw"></ion-icon> Disponibles: {{ totalMascotasDisponibles }}
         </span>
       </div>
 
       <!-- Sub-navegación para Reportes (Un solo clic) -->
-      <div *ngIf="seccionPrincipal === 'reportes'" style="display: flex; gap: 8px; overflow-x: auto; padding-bottom: 5px;">
-        <button class="pm-btn-white" type="button" [style.background]="subSeccionReportes === 'perdido' ? '#FF9800' : '#fff'" [style.color]="subSeccionReportes === 'perdido' ? '#fff' : '#333'" style="padding: 5px 10px; font-size: 0.85rem;" (click)="setSubSeccionReportes('perdido')">
+      <div *ngIf="seccionPrincipal === 'reportes'" class="sub-nav-row">
+        <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'perdido'" type="button" (click)="setSubSeccionReportes('perdido')">
           🐾 Perdidos ({{ estadisticas?.reportes_perdidos || 0 }})
         </button>
-        <button class="pm-btn-white" type="button" [style.background]="subSeccionReportes === 'encontrado' ? '#4CAF50' : '#fff'" [style.color]="subSeccionReportes === 'encontrado' ? '#fff' : '#333'" style="padding: 5px 10px; font-size: 0.85rem;" (click)="setSubSeccionReportes('encontrado')">
+        <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'encontrado'" type="button" (click)="setSubSeccionReportes('encontrado')">
           🔎 Encontrados ({{ estadisticas?.reportes_encontrados || 0 }})
         </button>
-        <button class="pm-btn-white" type="button" [style.background]="subSeccionReportes === 'presunto_abandono' ? '#F44336' : '#fff'" [style.color]="subSeccionReportes === 'presunto_abandono' ? '#fff' : '#333'" style="padding: 5px 10px; font-size: 0.85rem;" (click)="setSubSeccionReportes('presunto_abandono')">
+        <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'presunto_abandono'" type="button" (click)="setSubSeccionReportes('presunto_abandono')">
           🏠 Abandonados ({{ estadisticas?.reportes_abandono || 0 }})
         </button>
-        <button class="pm-btn-white" type="button" [style.background]="subSeccionReportes === 'maltrato' ? '#9C27B0' : '#fff'" [style.color]="subSeccionReportes === 'maltrato' ? '#fff' : '#333'" style="padding: 5px 10px; font-size: 0.85rem;" (click)="setSubSeccionReportes('maltrato')">
+        <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'maltrato'" type="button" (click)="setSubSeccionReportes('maltrato')">
           🚨 Maltrato ({{ estadisticas?.reportes_maltrato || 0 }})
         </button>
       </div>
@@ -205,7 +197,7 @@
     </div>
 
     <div class="pets-grid">
-      <div *ngFor="let m of mascotasFiltradas" class="pet-card" (click)="verDetalles(m)">
+      <div *ngFor="let m of mascotasFiltradas; let i = index" class="pm-card pet-card animate-slide-up stagger-{{(i % 5) + 1}}" (click)="verDetalles(m)">
         
         <!-- Image & Distance Pill -->
         <div class="pet-img-box">
@@ -213,7 +205,7 @@
           
           <!-- Badge de Estado Oficial -->
           <div class="card-status-badge" [ngClass]="badgeClass(m.estado)">
-            {{ m.estado || 'Disponible para adopción' }}
+            {{ m.estado || 'Disponible' }}
           </div>
 
           <div class="distance-pill">
@@ -242,20 +234,20 @@
             <span>🕒 Día {{ m.dias_busqueda }}/30 de búsqueda</span>
           </div>
           <div *ngIf="m.estado === 'Pendiente de revisión'" class="card-search-pill review-needed">
-            <span>⚠️ Requiere revisión administrativa</span>
+            <span>⚠️ Requiere revisión</span>
           </div>
 
-          <!-- CONTROLES EXCLUSIVOS DE ADMINISTRADOR (MODIFICAR, REVISAR & ELIMINAR CRUD) -->
+          <!-- CONTROLES EXCLUSIVOS DE ADMINISTRADOR -->
           <div *ngIf="authService.esAdmin" class="admin-crud-actions">
-            <span class="admin-label">Controles de Administrador:</span>
+            <span class="admin-label">Controles Admin:</span>
             <div class="btn-group">
-              <button class="crud-btn review-btn-card" (click)="revisarCasoAdmin($event, m)" title="Revisión Administrativa / Cambiar Estado">
+              <button class="crud-btn review-btn-card" (click)="revisarCasoAdmin($event, m)" title="Revisión Administrativa">
                 <ion-icon name="shield-checkmark-sharp"></ion-icon> Dictamen
               </button>
-              <button class="crud-btn edit" (click)="editarMascota($event, m)" title="Modificar Registro (Update)">
+              <button class="crud-btn edit" (click)="editarMascota($event, m)" title="Modificar Registro">
                 <ion-icon name="create-outline"></ion-icon> Editar
               </button>
-              <button class="crud-btn delete" (click)="eliminarMascotaDirecto($event, m)" title="Eliminar Registro (Delete)">
+              <button class="crud-btn delete" (click)="eliminarMascotaDirecto($event, m)" title="Eliminar Registro">
                 <ion-icon name="trash-outline"></ion-icon>
               </button>
             </div>
@@ -268,38 +260,38 @@
 
     <!-- 4. QUICK ACTIONS SECTION -->
     <div class="quick-actions-section">
-      <h2>Acciones Disponibles</h2>
+      <h2>Acciones Rápidas</h2>
       <div class="actions-grid">
         
-        <div class="action-card" (click)="abrirFormularioCrear()">
+        <div class="action-card animate-slide-up stagger-1" (click)="abrirFormularioCrear()">
           <div class="action-icon cyan">
             <ion-icon name="paw-outline"></ion-icon>
           </div>
           <div class="action-text">
             <h3>Publicar Mascota</h3>
-            <p>Requiere sesión de usuario o administrador.</p>
+            <p>Requiere sesión de usuario.</p>
           </div>
         </div>
 
-        <!-- Reportes Anónimos Habilitados para TODOS sin registro -->
-        <div class="action-card" (click)="abrirReporteModal()">
+        <!-- Reportes Anónimos -->
+        <div class="action-card animate-slide-up stagger-2" (click)="abrirReporteModal()">
           <div class="action-icon purple">
             <ion-icon name="warning-outline"></ion-icon>
           </div>
           <div class="action-text">
-            <h3>Denuncia o Avistamiento Anónimo</h3>
-            <p>100% libre para cualquier persona sin registro.</p>
+            <h3>Denuncia Anónima</h3>
+            <p>Reporta sin registrarte.</p>
           </div>
         </div>
 
         <!-- Botón Administrador extra -->
-        <div *ngIf="authService.esAdmin" class="action-card admin-action" (click)="abrirPanelUsuariosAdmin()">
+        <div *ngIf="authService.esAdmin" class="action-card admin-action animate-slide-up stagger-3" (click)="abrirPanelUsuariosAdmin()">
           <div class="action-icon dark-purple">
             <ion-icon name="people-outline"></ion-icon>
           </div>
           <div class="action-text">
-            <h3>Gestión de Usuarios (Admin)</h3>
-            <p>Aceptar y ascender usuarios a Administradores.</p>
+            <h3>Gestión de Usuarios</h3>
+            <p>Herramientas de administrador.</p>
           </div>
         </div>
 

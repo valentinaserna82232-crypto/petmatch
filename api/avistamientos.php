@@ -42,7 +42,7 @@ switch ($method) {
         }
 
         // 2. Obtener reportes de la tabla animales que no estén ya enlazados a avistamientos
-        $sqlAnimales = "SELECT a.id, a.usuario_id, a.nombre as nombre_animal, a.especie, a.descripcion, a.ubicacion, 
+        $sqlAnimales = "SELECT a.id, a.usuario_id, a.nombre as nombre_animal, a.especie, a.descripcion, a.ubicacion, a.lat, a.lng,
                                a.foto as imagen_evidencia, a.foto, a.estado, a.tipo_caso as tipo_reporte, a.fecha_reporte as fecha_avistamiento,
                                u.nombre as nombre_usuario
                         FROM animales a 
@@ -85,6 +85,8 @@ switch ($method) {
         $especie = isset($input['especie']) ? trim($input['especie']) : 'Desconocida';
         $descripcion = isset($input['descripcion']) ? trim($input['descripcion']) : '';
         $ubicacion = isset($input['ubicacion']) ? trim($input['ubicacion']) : '';
+        $lat = isset($input['lat']) ? floatval($input['lat']) : null;
+        $lng = isset($input['lng']) ? floatval($input['lng']) : null;
         $imagen_evidencia = isset($input['imagen_evidencia']) ? trim($input['imagen_evidencia']) : (isset($input['foto']) ? trim($input['foto']) : '');
         $es_anonimo = isset($input['es_anonimo']) && $input['es_anonimo'] ? 1 : 0;
         $tipo_reporte = isset($input['tipo_reporte']) ? trim($input['tipo_reporte']) : 'avistamiento';
@@ -152,9 +154,9 @@ switch ($method) {
         }
 
         if ($usuarioAnimalId) {
-            $stmtAnimal = $conexion->prepare("INSERT INTO animales (usuario_id, nombre, especie, estado, tipo_caso, fecha_reporte, fecha_limite_revision, descripcion, ubicacion, foto) VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?)");
+            $stmtAnimal = $conexion->prepare("INSERT INTO animales (usuario_id, nombre, especie, estado, tipo_caso, fecha_reporte, fecha_limite_revision, descripcion, ubicacion, foto, lat, lng) VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?, ?, ?)");
             if ($stmtAnimal) {
-                $stmtAnimal->bind_param("issssssss", $usuarioAnimalId, $nombre_animal, $especie, $estadoInicialAnimal, $tipoCasoAnimal, $fechaLimite, $descripcion, $ubicacion, $imagen_evidencia);
+                $stmtAnimal->bind_param("issssssssdd", $usuarioAnimalId, $nombre_animal, $especie, $estadoInicialAnimal, $tipoCasoAnimal, $fechaLimite, $descripcion, $ubicacion, $imagen_evidencia, $lat, $lng);
                 if ($stmtAnimal->execute()) {
                     $createdAnimalId = $stmtAnimal->insert_id;
 
@@ -173,11 +175,11 @@ switch ($method) {
 
         // Insertar en avistamientos (manejar usuario_id null de forma segura)
         if ($usuario_id !== null && $usuario_id > 0) {
-            $stmt = $conexion->prepare("INSERT INTO avistamientos (usuario_id, nombre_animal, especie, descripcion, ubicacion, foto, es_anonimo, tipo_reporte, fecha_avistamiento, estado, animal_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->bind_param("isssssisssi", $usuario_id, $nombre_animal, $especie, $descripcion, $ubicacion, $imagen_evidencia, $es_anonimo, $tipo_reporte, $fecha_avistamiento, $estadoReporte, $createdAnimalId);
+            $stmt = $conexion->prepare("INSERT INTO avistamientos (usuario_id, nombre_animal, especie, descripcion, ubicacion, foto, es_anonimo, tipo_reporte, fecha_avistamiento, estado, animal_id, lat, lng) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param("isssssisssidd", $usuario_id, $nombre_animal, $especie, $descripcion, $ubicacion, $imagen_evidencia, $es_anonimo, $tipo_reporte, $fecha_avistamiento, $estadoReporte, $createdAnimalId, $lat, $lng);
         } else {
-            $stmt = $conexion->prepare("INSERT INTO avistamientos (usuario_id, nombre_animal, especie, descripcion, ubicacion, foto, es_anonimo, tipo_reporte, fecha_avistamiento, estado, animal_id) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->bind_param("sssssisssi", $nombre_animal, $especie, $descripcion, $ubicacion, $imagen_evidencia, $es_anonimo, $tipo_reporte, $fecha_avistamiento, $estadoReporte, $createdAnimalId);
+            $stmt = $conexion->prepare("INSERT INTO avistamientos (usuario_id, nombre_animal, especie, descripcion, ubicacion, foto, es_anonimo, tipo_reporte, fecha_avistamiento, estado, animal_id, lat, lng) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param("sssssisssidd", $nombre_animal, $especie, $descripcion, $ubicacion, $imagen_evidencia, $es_anonimo, $tipo_reporte, $fecha_avistamiento, $estadoReporte, $createdAnimalId, $lat, $lng);
         }
 
         if ($stmt && $stmt->execute()) {

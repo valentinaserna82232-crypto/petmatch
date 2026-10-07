@@ -28,6 +28,11 @@ export const routes: Routes = [
           import('../seguimiento/seguimiento.page').then((m) => m.SeguimientoPage),
       },
       {
+        path: 'mapa',
+        loadComponent: () =>
+          import('../mapa/mapa.page').then((m) => m.MapaPage),
+      },
+      {
         path: '',
         redirectTo: '/tabs/inicio',
         pathMatch: 'full',

@@ -1,14 +1,14 @@
 <ion-header class="ion-no-border">
-  <ion-toolbar style="--background: #E6F8FC;">
-    <ion-title style="font-weight: 800; color: #101828;">Adopciones</ion-title>
+  <ion-toolbar style="--background: var(--color-bg);">
+    <ion-title style="font-weight: 800; color: var(--color-text-main);">Adopciones</ion-title>
   </ion-toolbar>
   
-  <ion-toolbar *ngIf="authService.estaAutenticado && authService.esAdmin" style="--background: #E6F8FC; padding: 4px 16px 8px;">
-    <div style="display: flex; background: #DFF6FD; border-radius: 12px; padding: 4px; gap: 6px; width: 100%;">
-      <button type="button" style="flex: 1; border: none; border-radius: 10px; padding: 10px 14px; font-weight: 700; font-size: 0.92rem; cursor: pointer; transition: all 0.2s;" [style.background]="vistaActual === 'mis-adopciones' ? '#FFFFFF' : 'transparent'" [style.color]="vistaActual === 'mis-adopciones' ? '#101828' : '#00838F'" (click)="seleccionarVista('mis-adopciones')">
+  <ion-toolbar *ngIf="authService.estaAutenticado && authService.esAdmin" style="--background: var(--color-bg); padding: 4px 16px 8px;">
+    <div class="admin-tab-nav">
+      <button type="button" [class.active]="vistaActual === 'mis-adopciones'" (click)="seleccionarVista('mis-adopciones')">
         Mis Adopciones
       </button>
-      <button type="button" style="flex: 1; border: none; border-radius: 10px; padding: 10px 14px; font-weight: 700; font-size: 0.92rem; cursor: pointer; transition: all 0.2s;" [style.background]="vistaActual === 'admin-solicitudes' ? '#FFFFFF' : 'transparent'" [style.color]="vistaActual === 'admin-solicitudes' ? '#101828' : '#00838F'" (click)="seleccionarVista('admin-solicitudes')">
+      <button type="button" [class.active]="vistaActual === 'admin-solicitudes'" (click)="seleccionarVista('admin-solicitudes')">
         Admin (Solicitudes)
       </button>
     </div>
@@ -18,20 +18,20 @@
 <ion-content class="seguimiento-content">
   <div class="seguimiento-wrapper">
     
-    <div *ngIf="!authService.estaAutenticado" class="no-session-card">
+    <div *ngIf="!authService.estaAutenticado" class="no-session-card animate-fade-in">
       <h2>Inicia sesión</h2>
       <p>Debes iniciar sesión para ver tus adopciones y seguimientos.</p>
     </div>
 
     <!-- VISTA USUARIO: MIS ADOPCIONES Y SOLICITUDES -->
     <ng-container *ngIf="authService.estaAutenticado && vistaActual === 'mis-adopciones'">
-      <div *ngIf="adopciones.length === 0" class="no-data-card">
+      <div *ngIf="adopciones.length === 0" class="no-data-card animate-fade-in">
         <h2>No tienes solicitudes activas</h2>
         <p>Cuando solicites adoptar una mascota, podrás ver su estado aquí.</p>
       </div>
 
       <div class="adopciones-list" *ngIf="adopciones.length > 0">
-        <div *ngFor="let adopcion of adopciones" class="adopcion-card">
+        <div *ngFor="let adopcion of adopciones; let i = index" class="adopcion-card animate-slide-up stagger-{{(i % 5) + 1}}">
           
           <div class="card-header">
             <img [src]="adopcion.mascota.imagen" class="pet-img" alt="Mascota">
@@ -81,7 +81,7 @@
               <ng-container *ngIf="adopcion.estado_general !== 'Seguimiento finalizado'">
                 <div *ngIf="obtenerProximoSeguimiento(adopcion) as proximo">
                   <ng-container *ngIf="esSeguimientoDisponible(proximo); else noDisponible">
-                    <div class="next-alert" style="background: #E8F5E9; border-color: #81C784; color: #2E7D32;">
+                    <div class="next-alert" style="background: #ecfdf5; border-color: #a7f3d0; color: #065f46;">
                       <ion-icon name="checkmark-circle-outline"></ion-icon>
                       <span>✅ Seguimiento de {{ proximo.tipo }} días<br><strong>Seguimiento disponible</strong></span>
                     </div>
@@ -91,7 +91,7 @@
                   </ng-container>
 
                   <ng-template #noDisponible>
-                    <div class="next-alert" style="background: #F5F5F5; border-color: #E0E0E0; color: #757575;">
+                    <div class="next-alert" style="background: var(--color-bg); border-color: var(--color-border); color: var(--color-text-muted);">
                       <ion-icon name="lock-closed-outline"></ion-icon>
                       <span>🔒 Seguimiento de {{ proximo.tipo }} días<br><strong>Disponible a partir del {{ proximo.fecha_programada | date:'dd/MM/yyyy' }}</strong></span>
                     </div>
@@ -120,14 +120,14 @@
 
     <!-- VISTA ADMIN: REVISIÓN DE SOLICITUDES -->
     <ng-container *ngIf="authService.estaAutenticado && authService.esAdmin && vistaActual === 'admin-solicitudes'">
-      <div *ngIf="todasLasSolicitudes.length === 0" class="no-data-card">
+      <div *ngIf="todasLasSolicitudes.length === 0" class="no-data-card animate-fade-in">
         <h2>No hay solicitudes en el sistema</h2>
       </div>
 
       <div *ngIf="solicitudesPendientes.length > 0">
-        <h3 style="margin: 20px 16px 10px; font-weight: 800; color: #101828;">Solicitudes Pendientes</h3>
+        <h3 class="section-title">Solicitudes Pendientes</h3>
         <div class="adopciones-list">
-          <div *ngFor="let solicitud of solicitudesPendientes" class="adopcion-card">
+          <div *ngFor="let solicitud of solicitudesPendientes; let i = index" class="adopcion-card animate-slide-up stagger-{{(i % 5) + 1}}">
             <div class="card-header">
               <img [src]="solicitud.mascota.imagen" class="pet-img" alt="Mascota">
               <div class="header-info">
@@ -146,9 +146,9 @@
       </div>
 
       <div *ngIf="solicitudesProcesadas.length > 0">
-        <h3 style="margin: 30px 16px 10px; font-weight: 800; color: #101828;">Solicitudes Procesadas (Historial)</h3>
+        <h3 class="section-title" style="margin-top: var(--space-5);">Solicitudes Procesadas (Historial)</h3>
         <div class="adopciones-list">
-          <div *ngFor="let solicitud of solicitudesProcesadas" class="adopcion-card">
+          <div *ngFor="let solicitud of solicitudesProcesadas; let i = index" class="adopcion-card animate-slide-up stagger-{{(i % 5) + 1}}">
             <div class="card-header">
               <img [src]="solicitud.mascota.imagen" class="pet-img" alt="Mascota">
               <div class="header-info">

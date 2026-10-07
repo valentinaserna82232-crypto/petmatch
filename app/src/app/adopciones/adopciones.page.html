@@ -1,9 +1,9 @@
 <ion-header class="ion-no-border">
-  <ion-toolbar style="--background: #E6F8FC;">
-    <ion-title style="font-weight: 800; color: #101828;">Reportes de Avistamientos</ion-title>
+  <ion-toolbar style="--background: var(--color-bg);">
+    <ion-title style="font-weight: 800; color: var(--color-text-main);">Reportes de Avistamientos</ion-title>
     <ion-buttons slot="end">
       <ion-button (click)="nuevoReporte()">
-        <ion-icon name="add-circle-outline" style="font-size: 1.6rem; color: #00C2E8;"></ion-icon>
+        <ion-icon name="add-circle-outline" style="font-size: 1.6rem; color: var(--color-primary);"></ion-icon>
       </ion-button>
     </ion-buttons>
   </ion-toolbar>
@@ -12,7 +12,7 @@
 <ion-content class="reportes-content">
   <div class="reportes-wrapper">
 
-    <div class="banner-box">
+    <div class="banner-box animate-scale-in">
       <h2>Mascotas Extraviadas o Vistas</h2>
       <p>Reporta animales en peligro o consulta las alertas generadas por la comunidad.</p>
       <button class="pm-btn-primary mt-2" (click)="nuevoReporte()">
@@ -21,15 +21,15 @@
       </button>
     </div>
 
-    <div class="section-title" style="display: flex; justify-content: space-between; align-items: center;">
+    <div class="section-title">
       <h3>Informes Recientes ({{ reportes.length }})</h3>
-      <button class="pm-btn-primary small-btn" type="button" (click)="cargarReportes()" style="padding: 6px 12px; font-size: 0.8rem; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px;">
+      <button class="small-btn pm-btn-white" type="button" (click)="cargarReportes()">
         <ion-icon name="refresh-outline"></ion-icon> Consultar
       </button>
     </div>
 
     <div class="reportes-list">
-      <div *ngFor="let r of reportes" class="reporte-card">
+      <div *ngFor="let r of reportes; let i = index" class="reporte-card animate-slide-up stagger-{{(i % 5) + 1}}">
         <div class="card-header">
           <div>
             <span class="especie-badge">{{ r.especie || 'Mascota' }}</span>
