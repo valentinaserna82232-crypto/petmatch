@@ -276,10 +276,6 @@ html, body {
   border: 1px solid #bae6fd;
 }
 
-<<<<<<< Updated upstream
-/* MODALS */
-.modal-registrar-mascota {
-=======
 /* ==========================================================================
    ESTILOS GLOBALES PARA TODOS LOS MODALES DE PETMATCH
    Centrados, tamaño limitado, fondo de página visible y scroll interno
@@ -339,7 +335,6 @@ ion-modal.modal-admin-users {
 
 /* Modal Detalle Mascota */
 ion-modal.modal-mascota {
->>>>>>> Stashed changes
   --width: 90%;
   --max-width: 520px;
   --height: auto; 
@@ -348,7 +343,6 @@ ion-modal.modal-mascota {
   --box-shadow: var(--shadow-lg);
 }
 
-<<<<<<< Updated upstream
 @media (max-width: 768px) {
   .modal-registrar-mascota {
     --width: 100%;
@@ -357,6 +351,14 @@ ion-modal.modal-mascota {
     --border-radius: 0;
     /* Respect safe area for modals taking full screen */
     padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+@media (max-width: 480px) {
+  ion-modal {
+    --width: 95%;
+    --max-height: 92vh;
+    --border-radius: 20px;
   }
 }
 
@@ -428,12 +430,6 @@ ion-modal.modal-mascota {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
-=======
-@media (max-width: 480px) {
-  ion-modal {
-    --width: 95%;
-    --max-height: 92vh;
-    --border-radius: 20px;
->>>>>>> Stashed changes
   }
 }
+
