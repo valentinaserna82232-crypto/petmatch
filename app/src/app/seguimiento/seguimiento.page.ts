@@ -146,7 +146,8 @@ export class SeguimientoPage implements OnInit {
   async revisarSolicitudAdmin(adopcion: Adopcion) {
     const modal = await this.modalCtrl.create({
       component: AdminSolicitudModalComponent,
-      componentProps: { adopcion }
+      componentProps: { adopcion },
+      cssClass: 'modal-revision'
     });
     
     modal.onDidDismiss().then(() => {
