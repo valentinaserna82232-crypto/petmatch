@@ -2,7 +2,7 @@ import { Component, Input, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ModalController, IonContent, IonIcon } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { chevronBackOutline, ellipsisVerticalOutline, locationOutline, heart, heartOutline, chatbubbleEllipsesOutline, callOutline, heartSharp, timeOutline, alertCircleOutline, shieldCheckmarkSharp } from 'ionicons/icons';
+import { chevronBackOutline, ellipsisVerticalOutline, locationOutline, heart, heartOutline, chatbubbleEllipsesOutline, callOutline, heartSharp, timeOutline, alertCircleOutline, shieldCheckmarkSharp, warningOutline } from 'ionicons/icons';
 import { MascotasService, Mascota } from '../../services/mascotas.service';
 import { AuthService } from '../../services/auth.service';
 import { SeguimientoService } from '../../services/seguimiento.service';
@@ -499,7 +499,8 @@ export class MascotaModalComponent implements OnInit {
       heartSharp, 
       timeOutline, 
       alertCircleOutline, 
-      shieldCheckmarkSharp 
+      shieldCheckmarkSharp,
+      warningOutline 
     });
   }
 

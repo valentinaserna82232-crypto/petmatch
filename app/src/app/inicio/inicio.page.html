@@ -1,18 +1,18 @@
 <ion-header class="ion-no-border">
   <ion-toolbar class="main-toolbar">
     <div class="header-container">
-      
+
       <!-- App Header Title -->
       <div class="user-greeting">
         <div class="greeting-subtitle">Encuentra a</div>
         <h1 class="greeting-title">
-          Tu <span class="highlight-cyan">Nuevo Mejor Amigo</span>
+          Tu <span class="highlight-cyan">Mejor Amigo</span>
         </h1>
       </div>
 
       <!-- Header Action Controls -->
       <div class="header-actions">
-        
+
         <!-- Search Icon Toggle -->
         <button class="icon-circle" (click)="toggleBusqueda()" title="Buscar mascotas">
           <ion-icon name="search-outline"></ion-icon>
@@ -22,7 +22,8 @@
         <ng-container *ngIf="authService.estaAutenticado; else noAuth">
           <div class="user-header-group">
             <button class="user-profile-badge" [class.admin-badge]="authService.esAdmin" (click)="irAlPerfil()">
-              <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80" alt="Profile" />
+              <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80"
+                alt="Profile" />
               <div class="badge-text">
                 <strong>{{ usuarioActual?.nombre }}</strong>
                 <span>{{ authService.esAdmin ? 'Admin' : 'Usuario' }}</span>
@@ -43,13 +44,8 @@
 
     <!-- Search Input Overlay -->
     <div *ngIf="busquedaAbierta" class="search-bar-container">
-      <input 
-        type="text" 
-        [(ngModel)]="busqueda" 
-        (input)="onBuscar()" 
-        placeholder="Buscar mascota por nombre, raza o descripción..." 
-        class="search-input"
-      />
+      <input type="text" [(ngModel)]="busqueda" (input)="onBuscar()"
+        placeholder="Buscar mascota por nombre, raza o descripción..." class="search-input" />
       <ion-icon name="search-outline" class="search-icon"></ion-icon>
     </div>
   </ion-toolbar>
@@ -79,7 +75,8 @@
       <div class="featured-text">
         <span class="featured-tag">Mascota Destacada</span>
         <p class="featured-sub">Adopta, No Compres</p>
-        <button class="pm-btn-white" (click)="mascotas.length > 0 ? verDetalles(mascotas[0]) : null" [disabled]="mascotas.length === 0">
+        <button class="pm-btn-white" (click)="mascotas.length > 0 ? verDetalles(mascotas[0]) : null"
+          [disabled]="mascotas.length === 0">
           Ver Detalles
         </button>
       </div>
@@ -95,24 +92,18 @@
     </div>
 
     <div class="categories-row">
-      <button 
-        *ngFor="let cat of categorias; let i = index" 
-        class="category-item animate-slide-up stagger-{{(i % 5) + 1}}" 
-        [class.active]="categoriaSeleccionada === cat.id"
-        (click)="seleccionarCategoria(cat.id)"
-      >
+      <button *ngFor="let cat of categorias; let i = index"
+        class="category-item animate-slide-up stagger-{{(i % 5) + 1}}" [class.active]="categoriaSeleccionada === cat.id"
+        (click)="seleccionarCategoria(cat.id)">
         <div class="category-icon">
           <ion-icon [name]="cat.icono"></ion-icon>
         </div>
         <span class="category-name">{{ cat.nombre }}</span>
       </button>
 
-      <button
-        class="category-item animate-slide-up stagger-5"
-        [class.active]="categoriaSeleccionada === 'Otros' || !!otraEspecieSeleccionada"
-        (click)="toggleOtros()"
-        aria-label="Mostrar otros animales"
-      >
+      <button class="category-item animate-slide-up stagger-5"
+        [class.active]="categoriaSeleccionada === 'Otros' || !!otraEspecieSeleccionada" (click)="toggleOtros()"
+        aria-label="Mostrar otros animales">
         <div class="category-icon other-category-icon">
           <ion-icon name="paw-outline"></ion-icon>
         </div>
@@ -122,12 +113,8 @@
 
     <div *ngIf="otrosAbierto" class="other-species-panel">
       <label for="other-species-select">Elige otro animal</label>
-      <select
-        id="other-species-select"
-        [ngModel]="otraEspecieSeleccionada"
-        (ngModelChange)="seleccionarOtraEspecie($event)"
-        aria-label="Filtrar otros animales"
-      >
+      <select id="other-species-select" [ngModel]="otraEspecieSeleccionada"
+        (ngModelChange)="seleccionarOtraEspecie($event)" aria-label="Filtrar otros animales">
         <option value="">Todos los demás animales</option>
         <option *ngFor="let especie of especiesOtras" [value]="especie">{{ especie }}</option>
       </select>
@@ -137,9 +124,10 @@
     <div class="section-header-block">
       <div class="section-title-row">
         <h2>{{ seccionPrincipal === 'adopciones' ? 'Adopciones' : ('Reportes (' + totalReportesActivos + ')') }}</h2>
-        
+
         <div class="action-buttons-group">
-          <button class="consultar-btn-chip" type="button" (click)="consultarDatosYEstadisticas()" title="Volver a consultar base de datos">
+          <button class="consultar-btn-chip" type="button" (click)="consultarDatosYEstadisticas()"
+            title="Volver a consultar base de datos">
             <ion-icon name="refresh-outline"></ion-icon>
             <span>Consultar</span>
           </button>
@@ -152,10 +140,12 @@
 
       <!-- Navegación Principal de Módulos (Un solo clic) -->
       <div class="module-nav-row">
-        <button class="pm-btn-white" [class.active-nav]="seccionPrincipal === 'adopciones'" type="button" (click)="setSeccionPrincipal('adopciones')">
+        <button class="pm-btn-white" [class.active-nav]="seccionPrincipal === 'adopciones'" type="button"
+          (click)="setSeccionPrincipal('adopciones')">
           🏠 Adopciones
         </button>
-        <button class="pm-btn-white" [class.active-nav]="seccionPrincipal === 'reportes'" type="button" (click)="setSeccionPrincipal('reportes')">
+        <button class="pm-btn-white" [class.active-nav]="seccionPrincipal === 'reportes'" type="button"
+          (click)="setSeccionPrincipal('reportes')">
           🚨 Reportes
         </button>
 
@@ -169,16 +159,20 @@
 
       <!-- Sub-navegación para Reportes (Un solo clic) -->
       <div *ngIf="seccionPrincipal === 'reportes'" class="sub-nav-row">
-        <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'perdido'" type="button" (click)="setSubSeccionReportes('perdido')">
+        <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'perdido'" type="button"
+          (click)="setSubSeccionReportes('perdido')">
           🐾 Perdidos ({{ estadisticas?.reportes_perdidos || 0 }})
         </button>
-        <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'encontrado'" type="button" (click)="setSubSeccionReportes('encontrado')">
+        <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'encontrado'" type="button"
+          (click)="setSubSeccionReportes('encontrado')">
           🔎 Encontrados ({{ estadisticas?.reportes_encontrados || 0 }})
         </button>
-        <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'presunto_abandono'" type="button" (click)="setSubSeccionReportes('presunto_abandono')">
+        <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'presunto_abandono'" type="button"
+          (click)="setSubSeccionReportes('presunto_abandono')">
           🏠 Abandonados ({{ estadisticas?.reportes_abandono || 0 }})
         </button>
-        <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'maltrato'" type="button" (click)="setSubSeccionReportes('maltrato')">
+        <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'maltrato'" type="button"
+          (click)="setSubSeccionReportes('maltrato')">
           🚨 Maltrato ({{ estadisticas?.reportes_maltrato || 0 }})
         </button>
       </div>
@@ -189,20 +183,24 @@
       <span class="filter-label">Filtrar por Estado Oficial:</span>
       <div class="filter-chips">
         <button [class.active]="estadoFiltro === ''" (click)="filtrarPorEstado('')">Disponibles</button>
-        <button [class.active]="estadoFiltro === 'Pendiente de revisión'" (click)="filtrarPorEstado('Pendiente de revisión')">Pendientes de Revisión</button>
-        <button [class.active]="estadoFiltro === 'Buscando propietario'" (click)="filtrarPorEstado('Buscando propietario')">Buscando Propietario</button>
-        <button [class.active]="estadoFiltro === 'En evaluación'" (click)="filtrarPorEstado('En evaluación')">En Evaluación</button>
+        <button [class.active]="estadoFiltro === 'Pendiente de revisión'"
+          (click)="filtrarPorEstado('Pendiente de revisión')">Pendientes de Revisión</button>
+        <button [class.active]="estadoFiltro === 'Buscando propietario'"
+          (click)="filtrarPorEstado('Buscando propietario')">Buscando Propietario</button>
+        <button [class.active]="estadoFiltro === 'En evaluación'" (click)="filtrarPorEstado('En evaluación')">En
+          Evaluación</button>
         <button [class.active]="estadoFiltro === 'todos'" (click)="filtrarPorEstado('todos')">Todos los Casos</button>
       </div>
     </div>
 
     <div class="pets-grid">
-      <div *ngFor="let m of mascotasFiltradas; let i = index" class="pm-card pet-card animate-slide-up stagger-{{(i % 5) + 1}}" (click)="verDetalles(m)">
-        
+      <div *ngFor="let m of mascotasFiltradas; let i = index"
+        class="pm-card pet-card animate-slide-up stagger-{{(i % 5) + 1}}" (click)="verDetalles(m)">
+
         <!-- Image & Distance Pill -->
         <div class="pet-img-box">
           <img [src]="m.imagen" [alt]="m.nombre" loading="lazy" />
-          
+
           <!-- Badge de Estado Oficial -->
           <div class="card-status-badge" [ngClass]="badgeClass(m.estado)">
             {{ m.estado || 'Disponible' }}
@@ -230,7 +228,9 @@
           </div>
 
           <!-- Contador de Búsqueda si aplica -->
-          <div *ngIf="m.dias_busqueda !== undefined && (m.tipo_caso === 'encontrado' || m.estado === 'Buscando propietario')" class="card-search-pill">
+          <div
+            *ngIf="m.dias_busqueda !== undefined && (m.tipo_caso === 'encontrado' || m.estado === 'Buscando propietario')"
+            class="card-search-pill">
             <span>🕒 Día {{ m.dias_busqueda }}/30 de búsqueda</span>
           </div>
           <div *ngIf="m.estado === 'Pendiente de revisión'" class="card-search-pill review-needed">
@@ -241,7 +241,8 @@
           <div *ngIf="authService.esAdmin" class="admin-crud-actions">
             <span class="admin-label">Controles Admin:</span>
             <div class="btn-group">
-              <button class="crud-btn review-btn-card" (click)="revisarCasoAdmin($event, m)" title="Revisión Administrativa">
+              <button class="crud-btn review-btn-card" (click)="revisarCasoAdmin($event, m)"
+                title="Revisión Administrativa">
                 <ion-icon name="shield-checkmark-sharp"></ion-icon> Dictamen
               </button>
               <button class="crud-btn edit" (click)="editarMascota($event, m)" title="Modificar Registro">
@@ -262,7 +263,7 @@
     <div class="quick-actions-section">
       <h2>Acciones Rápidas</h2>
       <div class="actions-grid">
-        
+
         <div class="action-card animate-slide-up stagger-1" (click)="abrirFormularioCrear()">
           <div class="action-icon cyan">
             <ion-icon name="paw-outline"></ion-icon>
@@ -285,7 +286,8 @@
         </div>
 
         <!-- Botón Administrador extra -->
-        <div *ngIf="authService.esAdmin" class="action-card admin-action animate-slide-up stagger-3" (click)="abrirPanelUsuariosAdmin()">
+        <div *ngIf="authService.esAdmin" class="action-card admin-action animate-slide-up stagger-3"
+          (click)="abrirPanelUsuariosAdmin()">
           <div class="action-icon dark-purple">
             <ion-icon name="people-outline"></ion-icon>
           </div>
