@@ -29,7 +29,8 @@ import {
   calendarOutline
 } from 'ionicons/icons';
 import { AuthService, Usuario } from '../../services/auth.service';
-import { MascotasService, Estadisticas, Avistamiento } from '../../services/mascotas.service';
+import { MascotasService, Avistamiento, Estadisticas, Mascota } from '../../services/mascotas.service';
+import { MascotaModalComponent } from '../mascota-modal/mascota-modal.component';
 
 @Component({
   selector: 'app-admin-users-modal',
@@ -240,7 +241,7 @@ import { MascotasService, Estadisticas, Avistamiento } from '../../services/masc
               <button class="pm-btn-primary small-btn" (click)="consultarTodo()">Consultar Nuevamente</button>
             </div>
 
-            <div *ngFor="let r of reportes" class="informe-card">
+            <div *ngFor="let r of reportes" class="informe-card" (click)="verDetalleReporte(r)" style="cursor: pointer;">
               <div class="informe-header">
                 <div>
                   <span class="tipo-tag">{{ r.tipo_reporte || 'avistamiento' }}</span>
@@ -248,6 +249,10 @@ import { MascotasService, Estadisticas, Avistamiento } from '../../services/masc
                   <h4>{{ r.nombre_animal }}</h4>
                 </div>
                 <span class="status-badge" [class.eval]="r.estado === 'En evaluación'">{{ r.estado || 'Registrado' }}</span>
+              </div>
+
+              <div *ngIf="r.imagen_evidencia || r.foto" style="margin-bottom: 8px; border-radius: 6px; overflow: hidden; max-height: 140px;">
+                <img [src]="r.imagen_evidencia || r.foto" style="width: 100%; height: 140px; object-fit: cover;" alt="Evidencia">
               </div>
 
               <p class="informe-desc">{{ r.descripcion }}</p>
@@ -268,7 +273,7 @@ import { MascotasService, Estadisticas, Avistamiento } from '../../services/masc
               </div>
 
               <div class="informe-actions">
-                <button class="pm-btn-danger small-btn delete-rep-btn" (click)="eliminarReporte(r.id)">
+                <button class="pm-btn-danger small-btn delete-rep-btn" (click)="$event.stopPropagation(); eliminarReporte(r.id)">
                   <ion-icon name="trash-outline"></ion-icon> Eliminar Reporte
                 </button>
               </div>
@@ -630,97 +635,55 @@ export class AdminUsersModalComponent implements OnInit {
   cargando = false;
 
   get totalInformes(): number {
-    if (this.estadisticas && this.estadisticas.total_reportes !== undefined) {
-      return this.estadisticas.total_reportes;
-    }
-    if (this.reportes && this.reportes.length > 0) {
-      return this.reportes.length;
-    }
-    return 9;
+    return this.estadisticas?.total_reportes ?? this.reportes.length;
   }
 
   get totalUsuarios(): number {
-    if (this.estadisticas && this.estadisticas.usuarios) {
-      return this.estadisticas.usuarios;
-    }
-    return this.usuarios.length || 3;
+    return this.estadisticas?.usuarios ?? this.usuarios.length;
   }
 
   get totalMascotas(): number {
-    if (this.estadisticas && this.estadisticas.mascotas_registradas !== undefined) {
-      return this.estadisticas.mascotas_registradas;
-    }
-    return 12;
+    return this.estadisticas?.mascotas_registradas ?? 0;
   }
 
   get totalDisponibles(): number {
-    if (this.estadisticas && this.estadisticas.mascotas_disponibles !== undefined) {
-      return this.estadisticas.mascotas_disponibles;
-    }
-    return 1;
+    return this.estadisticas?.mascotas_disponibles ?? 0;
   }
 
   get totalReportes(): number {
-    if (this.estadisticas && this.estadisticas.total_reportes !== undefined) {
-      return this.estadisticas.total_reportes;
-    }
-    return this.reportes.length || 9;
+    return this.estadisticas?.total_reportes ?? this.reportes.length;
   }
 
   get totalAdopciones(): number {
-    if (this.estadisticas && this.estadisticas.adopciones !== undefined) {
-      return this.estadisticas.adopciones;
-    }
-    return 3;
+    return this.estadisticas?.adopciones ?? 0;
   }
 
   get conteoPerdidos(): number {
-    if (this.estadisticas && this.estadisticas.reportes_perdidos !== undefined) {
-      return this.estadisticas.reportes_perdidos;
-    }
-    return 3;
+    return this.estadisticas?.reportes_perdidos ?? 0;
   }
 
   get conteoEncontrados(): number {
-    if (this.estadisticas && this.estadisticas.reportes_encontrados !== undefined) {
-      return this.estadisticas.reportes_encontrados;
-    }
-    return 1;
+    return this.estadisticas?.reportes_encontrados ?? 0;
   }
 
   get conteoAbandono(): number {
-    if (this.estadisticas && this.estadisticas.reportes_abandono !== undefined) {
-      return this.estadisticas.reportes_abandono;
-    }
-    return 1;
+    return this.estadisticas?.reportes_abandono ?? 0;
   }
 
   get conteoMaltrato(): number {
-    if (this.estadisticas && this.estadisticas.reportes_maltrato !== undefined) {
-      return this.estadisticas.reportes_maltrato;
-    }
-    return 2;
+    return this.estadisticas?.reportes_maltrato ?? 0;
   }
 
   get conteoAvistamientos(): number {
-    if (this.estadisticas && this.estadisticas.avistamientos !== undefined) {
-      return this.estadisticas.avistamientos;
-    }
-    return this.reportes.length || 4;
+    return this.estadisticas?.avistamientos ?? this.reportes.length;
   }
 
   get conteoAdmins(): number {
-    if (this.estadisticas && this.estadisticas.usuarios_admin !== undefined) {
-      return this.estadisticas.usuarios_admin;
-    }
-    return this.usuarios.filter(u => u.rol === 'admin').length || 1;
+    return this.estadisticas?.usuarios_admin ?? this.usuarios.filter(u => u.rol === 'admin').length;
   }
 
   get conteoGenerales(): number {
-    if (this.estadisticas && this.estadisticas.usuarios_generales !== undefined) {
-      return this.estadisticas.usuarios_generales;
-    }
-    return this.usuarios.filter(u => u.rol !== 'admin').length || 2;
+    return this.estadisticas?.usuarios_generales ?? this.usuarios.filter(u => u.rol !== 'admin').length;
   }
 
   constructor(
@@ -875,5 +838,46 @@ export class AdminUsersModalComponent implements OnInit {
         this.consultarTodo();
       });
     }
+  }
+
+  async verDetalleReporte(r: Avistamiento) {
+    if (!r) return;
+
+    if (r.animal_id) {
+      this.mascotasService.obtenerMascotaPorId(r.animal_id).subscribe(async (pet) => {
+        const modal = await this.modalCtrl.create({
+          component: MascotaModalComponent,
+          componentProps: { mascota: pet || this.convertirReporteAMascota(r) },
+          cssClass: 'modal-mascota',
+          backdropDismiss: true,
+          keyboardClose: true
+        });
+        await modal.present();
+      });
+    } else {
+      const modal = await this.modalCtrl.create({
+        component: MascotaModalComponent,
+        componentProps: { mascota: this.convertirReporteAMascota(r) },
+        cssClass: 'modal-mascota',
+        backdropDismiss: true,
+        keyboardClose: true
+      });
+      await modal.present();
+    }
+  }
+
+  private convertirReporteAMascota(r: Avistamiento): Mascota {
+    return {
+      id: r.id || 0,
+      nombre: r.nombre_animal || 'Animal Reportado',
+      especie: r.especie || 'Mascota',
+      descripcion: r.descripcion || 'Sin descripción adicional',
+      ubicacion: r.ubicacion || 'No especificada',
+      imagen: r.imagen_evidencia || r.foto || 'assets/shapes.svg',
+      estado: (r.estado as any) || 'Buscando propietario',
+      tipo_caso: (r.tipo_reporte as any) || 'encontrado',
+      fecha_reporte: r.fecha_avistamiento,
+      responsable_nombre: r.nombre_usuario || 'Comunidad PetMatch'
+    };
   }
 }

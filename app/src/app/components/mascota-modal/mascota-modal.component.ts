@@ -1,8 +1,25 @@
-import { Component, Input, OnInit } from '@angular/core';
+import { Component, Input, OnInit, HostListener, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ModalController, IonContent, IonIcon } from '@ionic/angular';
+import { ModalController, IonContent, IonIcon, IonSpinner } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { chevronBackOutline, ellipsisVerticalOutline, locationOutline, heart, heartOutline, chatbubbleEllipsesOutline, callOutline, heartSharp, timeOutline, alertCircleOutline, shieldCheckmarkSharp, warningOutline } from 'ionicons/icons';
+import { 
+  chevronBackOutline, 
+  closeOutline,
+  ellipsisVerticalOutline, 
+  locationOutline, 
+  heart, 
+  heartOutline, 
+  chatbubbleEllipsesOutline, 
+  callOutline, 
+  heartSharp, 
+  timeOutline, 
+  alertCircleOutline, 
+  shieldCheckmarkSharp, 
+  warningOutline,
+  calendarOutline,
+  pawOutline,
+  personOutline
+} from 'ionicons/icons';
 import { MascotasService, Mascota } from '../../services/mascotas.service';
 import { AuthService } from '../../services/auth.service';
 import { SeguimientoService } from '../../services/seguimiento.service';
@@ -12,19 +29,25 @@ import { RevisionCasoModalComponent } from '../revision-caso-modal/revision-caso
 @Component({
   selector: 'app-mascota-modal',
   standalone: true,
-  imports: [CommonModule, IonContent, IonIcon],
+  imports: [CommonModule, IonContent, IonIcon, IonSpinner],
   template: `
     <ion-content class="pet-details-content">
+      <!-- Indicador de Carga mientras se consultan datos reales del backend -->
+      <div *ngIf="cargando" class="loading-bar">
+        <ion-spinner name="crescent"></ion-spinner>
+        <span>Sincronizando información de la mascota...</span>
+      </div>
+
       <!-- Image & Top Header Controls -->
-      <div class="header-banner" [style.background-image]="'url(' + mascota.imagen + ')'">
+      <div class="header-banner" [style.background-image]="'url(' + getFotoMascota() + ')'">
         <div class="overlay"></div>
         <div class="top-nav">
-          <button class="icon-circle-btn" (click)="cerrar()">
-            <ion-icon name="chevron-back-outline"></ion-icon>
+          <button class="icon-circle-btn close-btn" (click)="cerrar()" aria-label="Cerrar modal" title="Cerrar (Esc)">
+            <ion-icon name="close-outline"></ion-icon>
           </button>
           <div class="top-title">Detalles de la Mascota</div>
-          <button class="icon-circle-btn">
-            <ion-icon name="ellipsis-vertical-outline"></ion-icon>
+          <button class="icon-circle-btn fav-nav-btn" (click)="toggleFav()" [attr.aria-label]="esFav ? 'Quitar de favoritos' : 'Agregar a favoritos'">
+            <ion-icon [name]="esFav ? 'heart' : 'heart-outline'" [style.color]="esFav ? '#e11d48' : 'inherit'"></ion-icon>
           </button>
         </div>
       </div>
@@ -32,27 +55,40 @@ import { RevisionCasoModalComponent } from '../revision-caso-modal/revision-caso
       <!-- Main Body Container -->
       <div class="details-body animate-slide-up">
         
-        <!-- Estado Oficial Badge -->
+        <!-- Estado Oficial y Tipo de Publicación Badges -->
         <div class="status-badge-row">
           <span class="status-pill" [ngClass]="badgeClass(mascota.estado)">
             {{ mascota.estado || 'Disponible para adopción' }}
           </span>
-          <span class="case-type-tag" *ngIf="mascota.tipo_caso && mascota.tipo_caso !== 'adopcion_directa'">
+          <span class="case-type-tag" *ngIf="mascota.tipo_caso">
             {{ formatTipoCaso(mascota.tipo_caso) }}
           </span>
         </div>
 
+        <!-- Nombre e Identificador -->
         <div class="name-row">
           <div>
             <h1 class="pet-name">{{ mascota.nombre }}</h1>
-            <div class="distance-badge">
-              <ion-icon name="location-outline"></ion-icon>
-              <span>Ubicación: {{ mascota.ubicacion }}</span>
+            <div class="id-tag">ID #{{ mascota.id }} &bull; {{ mascota.especie }}</div>
+          </div>
+        </div>
+
+        <!-- Ubicación y Fecha de Publicación -->
+        <div class="meta-info-card">
+          <div class="meta-item">
+            <ion-icon name="location-outline"></ion-icon>
+            <div>
+              <span class="meta-label">Ubicación</span>
+              <strong class="meta-val">{{ mascota.ubicacion || 'No especificada' }}</strong>
             </div>
           </div>
-          <button class="heart-btn" (click)="toggleFav()">
-            <ion-icon [name]="esFav ? 'heart' : 'heart-outline'"></ion-icon>
-          </button>
+          <div class="meta-item" *ngIf="mascota.fecha_reporte || mascota.fecha_registro">
+            <ion-icon name="calendar-outline"></ion-icon>
+            <div>
+              <span class="meta-label">Fecha de publicación</span>
+              <strong class="meta-val">{{ (mascota.fecha_reporte || mascota.fecha_registro) | date:'dd/MM/yyyy, h:mm a' }}</strong>
+            </div>
+          </div>
         </div>
 
         <!-- TIEMPO ACTIVO PARA REPORTES -->
@@ -74,7 +110,7 @@ import { RevisionCasoModalComponent } from '../revision-caso-modal/revision-caso
         <div *ngIf="mascota.tipo_caso === 'maltrato' || mascota.tipo_caso === 'presunto_maltrato'" class="alert-box eval-alert" style="background: #FEF3F2; color: #B42318; border: 1px solid #FECDCA;">
           <ion-icon name="warning-outline"></ion-icon>
           <div>
-            <strong>Caso reportado como presunto maltrato animal</strong>
+            <strong>Caso reportado como posible maltrato animal</strong>
             <p>Se encuentra en evaluación oficial por el equipo de protección animal.</p>
           </div>
         </div>
@@ -97,47 +133,55 @@ import { RevisionCasoModalComponent } from '../revision-caso-modal/revision-caso
           </div>
         </div>
 
-        <!-- Specifications Grid Pills -->
-        <div class="specs-grid">
-          <div class="spec-card">
-            <span class="spec-label">Género</span>
+        <!-- Especificaciones Físicas (Solo campos que realmente existen en el registro) -->
+        <div class="specs-grid" *ngIf="tieneEspecificaciones()">
+          <div class="spec-card" *ngIf="mascota.especie">
+            <span class="spec-label">Especie</span>
+            <strong class="spec-val">{{ mascota.especie }}</strong>
+          </div>
+          <div class="spec-card" *ngIf="mascota.raza && mascota.raza.trim() !== ''">
+            <span class="spec-label">Raza</span>
+            <strong class="spec-val">{{ mascota.raza }}</strong>
+          </div>
+          <div class="spec-card" *ngIf="mascota.genero">
+            <span class="spec-label">Sexo</span>
             <strong class="spec-val">{{ mascota.genero }}</strong>
           </div>
-          <div class="spec-card">
+          <div class="spec-card" *ngIf="mascota.edad">
             <span class="spec-label">Edad</span>
             <strong class="spec-val">{{ mascota.edad }}</strong>
           </div>
-          <div class="spec-card">
+          <div class="spec-card" *ngIf="mascota.peso">
             <span class="spec-label">Peso</span>
-            <strong class="spec-val">{{ mascota.peso || '4kg' }}</strong>
+            <strong class="spec-val">{{ mascota.peso }}</strong>
           </div>
-          <div class="spec-card">
+          <div class="spec-card" *ngIf="mascota.vacunado">
             <span class="spec-label">Vacunación</span>
-            <strong class="spec-val">{{ mascota.vacunado || 'Al día' }}</strong>
+            <strong class="spec-val">{{ mascota.vacunado }}</strong>
           </div>
         </div>
 
-        <!-- Owner / Shelter Info Card -->
-        <div class="owner-card">
-          <img class="owner-avatar" src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80" alt="Owner" />
-          <div class="owner-info">
-            <h3>{{ mascota.responsable_nombre || 'Fundación Responsable' }}</h3>
-            <p>Cuidador Encargado / Fundación</p>
+        <!-- Responsable / Publicador -->
+        <div class="owner-card" *ngIf="mascota.responsable_nombre">
+          <div class="owner-avatar-circle">
+            <ion-icon name="person-outline"></ion-icon>
           </div>
-          <div class="owner-actions">
-            <button class="action-btn chat">
-              <ion-icon name="chatbubble-ellipses-outline"></ion-icon>
-            </button>
-            <button class="action-btn call">
+          <div class="owner-info">
+            <h3>{{ mascota.responsable_nombre }}</h3>
+            <p *ngIf="mascota.responsable_contacto">Contacto: {{ mascota.responsable_contacto }}</p>
+            <p *ngIf="!mascota.responsable_contacto">Usuario de la comunidad</p>
+          </div>
+          <div class="owner-actions" *ngIf="mascota.responsable_contacto">
+            <a class="action-btn call" [href]="'tel:' + mascota.responsable_contacto" title="Llamar al responsable">
               <ion-icon name="call-outline"></ion-icon>
-            </button>
+            </a>
           </div>
         </div>
 
         <!-- About Section -->
         <div class="about-section">
-          <h2>Acerca de la Mascota</h2>
-          <p>{{ mascota.descripcion }}</p>
+          <h2>Descripción y Características</h2>
+          <p class="description-text">{{ mascota.descripcion || 'Sin descripción o características adicionales registradas para este animal.' }}</p>
         </div>
 
         <!-- HISTORIAL DEL CASO -->
@@ -182,25 +226,58 @@ import { RevisionCasoModalComponent } from '../revision-caso-modal/revision-caso
             <span>{{ mensajeEstadoNoAdoptable() }}</span>
           </div>
         </div>
+
       </div>
     </ion-content>
   `,
   styles: [`
+    :host {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
     .pet-details-content {
       --background: var(--color-bg);
+      width: 100%;
+      height: 100%;
+      flex: 1;
+      position: relative;
+    }
+    .loading-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 50;
+      background: rgba(0, 169, 199, 0.95);
+      color: white;
+      padding: 6px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      ion-spinner {
+        width: 16px;
+        height: 16px;
+        --color: white;
+      }
     }
     .header-banner {
-      height: 320px;
+      height: 280px;
       background-size: cover;
       background-position: center;
       position: relative;
+      background-color: #E2E8F0;
       border-bottom-left-radius: var(--radius-xl);
       border-bottom-right-radius: var(--radius-xl);
     }
     .overlay {
       position: absolute;
       inset: 0;
-      background: linear-gradient(180deg, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0) 60%);
+      background: linear-gradient(180deg, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.1) 60%, rgba(0,0,0,0.6) 100%);
       border-bottom-left-radius: var(--radius-xl);
       border-bottom-right-radius: var(--radius-xl);
     }
@@ -214,30 +291,31 @@ import { RevisionCasoModalComponent } from '../revision-caso-modal/revision-caso
       color: white;
     }
     .top-title {
-      font-size: 1.15rem;
+      font-size: 1.05rem;
       font-weight: 800;
-      text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+      text-shadow: 0 2px 4px rgba(0,0,0,0.4);
     }
     .icon-circle-btn {
-      width: 44px;
-      height: 44px;
+      width: 40px;
+      height: 40px;
       border-radius: var(--radius-full);
-      background: rgba(255, 255, 255, 0.9);
+      background: rgba(255, 255, 255, 0.95);
       backdrop-filter: blur(8px);
       border: none;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 1.4rem;
+      font-size: 1.3rem;
       color: var(--color-text-main);
       cursor: pointer;
-      box-shadow: var(--shadow-sm);
-      transition: transform 300ms var(--ease-spring);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      transition: transform 200ms ease, background-color 200ms ease;
       &:active { transform: scale(0.92); }
+      &:hover { background: #FFFFFF; }
     }
     .details-body {
       padding: var(--space-4);
-      margin-top: -30px;
+      margin-top: -24px;
       background: var(--color-bg);
       border-top-left-radius: var(--radius-xl);
       border-top-right-radius: var(--radius-xl);
@@ -245,223 +323,299 @@ import { RevisionCasoModalComponent } from '../revision-caso-modal/revision-caso
       position: relative;
       z-index: 20;
     }
-    .name-row {
+    .status-badge-row {
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      margin-bottom: var(--space-4);
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: var(--space-3);
+    }
+    .status-pill {
+      font-size: 0.8rem;
+      font-weight: 800;
+      padding: 5px 12px;
+      border-radius: var(--radius-full);
+      text-transform: capitalize;
+    }
+    .badge-available { background: #ECFDF3; color: #027A48; border: 1px solid #A6F4C5; }
+    .badge-review { background: #FFFAEB; color: #B54708; border: 1px solid #FEDF89; }
+    .badge-searching { background: #EFF8FF; color: #175CD3; border: 1px solid #B2DDFF; }
+    .badge-in-process { background: #FDF2FA; color: #C11574; border: 1px solid #FCCEEE; }
+    .badge-adopted { background: #ECFDF3; color: #027A48; border: 1px solid #A6F4C5; }
+    .badge-nodisp { background: #FEF3F2; color: #B42318; border: 1px solid #FECDCA; }
+    .badge-eval { background: #F4F3FF; color: #5925DC; border: 1px solid #D9D6FE; }
+
+    .case-type-tag {
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: var(--radius-full);
+      background: #F2F4F7;
+      color: #344054;
+      border: 1px solid #D0D5DD;
+    }
+
+    .name-row {
+      margin-bottom: var(--space-3);
     }
     .pet-name {
-      font-size: 1.8rem;
+      font-size: 1.6rem;
       font-weight: 800;
       color: var(--color-text-main);
-      margin: 0 0 var(--space-1) 0;
+      margin: 0;
       line-height: 1.2;
     }
-    .distance-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
+    .id-tag {
+      font-size: 0.82rem;
       color: var(--color-text-muted);
-      font-size: 0.9rem;
       font-weight: 600;
+      margin-top: 4px;
     }
-    .heart-btn {
-      width: 50px;
-      height: 50px;
-      border-radius: var(--radius-full);
-      background: var(--color-primary-subtle);
-      color: var(--color-primary);
-      border: none;
-      font-size: 1.6rem;
+
+    .meta-info-card {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-lg);
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: var(--space-4);
+      box-shadow: var(--shadow-sm);
+    }
+    .meta-item {
       display: flex;
       align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      transition: transform 300ms var(--ease-spring);
-      &:active { transform: scale(0.85); }
+      gap: 10px;
+      ion-icon {
+        font-size: 1.25rem;
+        color: var(--color-primary);
+        flex-shrink: 0;
+      }
     }
+    .meta-label {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--color-text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      font-weight: 700;
+    }
+    .meta-val {
+      font-size: 0.9rem;
+      color: var(--color-text-main);
+      font-weight: 700;
+    }
+
     .specs-grid {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: var(--space-2);
-      margin-bottom: var(--space-5);
+      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+      gap: 8px;
+      margin-bottom: var(--space-4);
     }
     .spec-card {
       background: var(--color-surface);
       border: 1px solid var(--color-border);
       border-radius: var(--radius-lg);
-      padding: var(--space-3) var(--space-2);
+      padding: 10px;
       text-align: center;
       box-shadow: var(--shadow-sm);
     }
     .spec-label {
-      display: block;
       font-size: 0.72rem;
-      color: var(--color-text-light);
-      margin-bottom: var(--space-1);
+      color: var(--color-text-muted);
+      display: block;
+      margin-bottom: 2px;
       font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
     }
     .spec-val {
-      font-size: 0.85rem;
+      font-size: 0.95rem;
       font-weight: 800;
       color: var(--color-text-main);
     }
+
     .owner-card {
       display: flex;
       align-items: center;
-      gap: var(--space-3);
+      gap: 12px;
+      padding: 12px 14px;
       background: var(--color-surface);
-      padding: var(--space-3);
-      border-radius: var(--radius-lg);
-      margin-bottom: var(--space-5);
       border: 1px solid var(--color-border);
+      border-radius: var(--radius-lg);
+      margin-bottom: var(--space-4);
       box-shadow: var(--shadow-sm);
     }
-    .owner-avatar {
-      width: 48px;
-      height: 48px;
-      border-radius: var(--radius-full);
-      object-fit: cover;
-    }
-    .owner-info {
-      flex: 1;
-    }
-    .owner-info h3 {
-      margin: 0;
-      font-size: 1rem;
-      font-weight: 800;
-      color: var(--color-text-main);
-    }
-    .owner-info p {
-      margin: 2px 0 0 0;
-      font-size: 0.8rem;
-      color: var(--color-text-muted);
-      font-weight: 600;
-    }
-    .owner-actions {
-      display: flex;
-      gap: var(--space-2);
-    }
-    .action-btn {
-      width: 40px;
-      height: 40px;
-      border-radius: var(--radius-full);
-      border: none;
+    .owner-avatar-circle {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: #E0F2FE;
+      color: #0284C7;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 1.2rem;
-      cursor: pointer;
-      transition: transform 300ms var(--ease-spring);
-      &:active { transform: scale(0.9); }
+      font-size: 1.3rem;
+      flex-shrink: 0;
     }
-    .action-btn.chat {
-      background: var(--color-primary);
-      color: white;
+    .owner-info {
+      flex: 1;
+      h3 {
+        margin: 0;
+        font-size: 0.95rem;
+        font-weight: 800;
+        color: var(--color-text-main);
+      }
+      p {
+        margin: 2px 0 0;
+        font-size: 0.78rem;
+        color: var(--color-text-muted);
+      }
     }
-    .action-btn.call {
-      background: var(--color-primary-subtle);
-      color: var(--color-primary);
+    .owner-actions {
+      display: flex;
+      gap: 8px;
     }
-    .about-section h2 {
-      font-size: 1.15rem;
-      font-weight: 800;
-      color: var(--color-text-main);
-      margin-bottom: var(--space-2);
+    .action-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: #ECFDF5;
+      color: #059669;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.1rem;
+      text-decoration: none;
+      box-shadow: var(--shadow-sm);
+      transition: transform 200ms ease;
+      &:active { transform: scale(0.92); }
     }
-    .about-section p {
-      color: var(--color-text-muted);
-      line-height: 1.6;
-      font-size: 0.95rem;
+
+    .about-section {
+      margin-bottom: var(--space-4);
+      h2 {
+        font-size: 1.05rem;
+        font-weight: 800;
+        color: var(--color-text-main);
+        margin: 0 0 8px;
+      }
+      .description-text {
+        font-size: 0.9rem;
+        line-height: 1.5;
+        color: var(--color-text-muted);
+        margin: 0;
+        white-space: pre-line;
+      }
     }
-    .status-badge-row {
-      display: flex; gap: var(--space-2); align-items: center; margin-bottom: var(--space-3); flex-wrap: wrap;
-    }
-    .status-pill {
-      padding: 6px 14px; border-radius: var(--radius-full); font-size: 0.75rem; font-weight: 800; text-transform: uppercase;
-      letter-spacing: 0.5px; border: 1px solid transparent;
-    }
-    .case-type-tag {
-      padding: 6px 12px; border-radius: var(--radius-full); background: var(--color-surface); color: var(--color-text-main);
-      border: 1px solid var(--color-border); font-size: 0.75rem; font-weight: 700;
-    }
-    .badge-available { background: #d1fae5; color: #065f46; border-color: #a7f3d0; }
-    .badge-review { background: #f3e8ff; color: #6b21a8; border-color: #e9d5ff; }
-    .badge-searching { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
-    .badge-adopted { background: var(--color-surface); color: var(--color-text-main); border-color: var(--color-border); }
-    .badge-in-process { background: var(--color-primary-subtle); color: var(--color-primary-active); border-color: #bae6fd; }
-    .badge-eval { background: #fef3c7; color: #92400e; border-color: #fde68a; }
-    .badge-nodisp { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
 
     .search-counter-card {
-      background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-4);
-      margin-bottom: var(--space-4); box-shadow: var(--shadow-sm);
-    }
-    .search-counter-card.review-required {
-      background: #fdf2f8; border-color: #fbcfe8;
+      background: #EFF8FF;
+      border: 1px solid #B2DDFF;
+      border-radius: var(--radius-lg);
+      padding: 10px 14px;
+      margin-bottom: var(--space-4);
     }
     .counter-header {
-      display: flex; align-items: center; gap: var(--space-2); color: var(--color-primary); font-size: 0.95rem; margin-bottom: var(--space-2);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #175CD3;
+      font-size: 0.9rem;
+      margin-bottom: 4px;
     }
-    .review-required .counter-header { color: #be185d; }
     .counter-details {
-      display: flex; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap;
+      font-size: 0.85rem;
+      color: #344054;
+      strong { font-size: 1.05rem; color: #175CD3; margin-left: 4px; }
     }
-    .counter-stat { font-size: 0.85rem; color: var(--color-text-muted); }
-    .counter-stat strong { display: block; font-size: 1.1rem; color: var(--color-text-main); margin-top: 2px; }
-    .counter-alert { font-size: 0.85rem; color: #be185d; font-weight: 700; line-height: 1.4; }
 
     .alert-box {
-      display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3); border-radius: var(--radius-lg); margin-bottom: var(--space-4); font-size: 0.85rem;
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      padding: 12px;
+      border-radius: var(--radius-lg);
+      margin-bottom: var(--space-4);
+      font-size: 0.85rem;
+      ion-icon { font-size: 1.4rem; flex-shrink: 0; }
+      p { margin: 3px 0 0; }
     }
-    .eval-alert { background: #fef3c7; border: 1px solid #fde68a; color: #92400e; }
-    .nodisp-alert { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
-    .alert-box ion-icon { font-size: 1.4rem; flex-shrink: 0; }
-    .alert-box p { margin: 2px 0 0; }
+    .eval-alert { background: #FEF0C7; border: 1px solid #FEDF89; color: #B54708; }
+    .nodisp-alert { background: #FEF3F2; border: 1px solid #FECDCA; color: #B42318; }
 
     .history-section {
-      background: var(--color-surface); border-radius: var(--radius-lg); padding: var(--space-4); margin-top: var(--space-5);
-      box-shadow: var(--shadow-sm); border: 1px solid var(--color-border);
+      background: var(--color-surface);
+      border-radius: var(--radius-lg);
+      padding: var(--space-4);
+      margin-top: var(--space-4);
+      box-shadow: var(--shadow-sm);
+      border: 1px solid var(--color-border);
+      h2 {
+        font-size: 1.05rem;
+        font-weight: 800;
+        color: var(--color-text-main);
+        margin: 0 0 var(--space-3);
+      }
     }
-    .history-section h2 { font-size: 1.15rem; font-weight: 800; color: var(--color-text-main); margin: 0 0 var(--space-3); }
-    .timeline { position: relative; padding-left: 20px; border-left: 2px solid var(--color-border); margin-left: 8px; }
+    .timeline {
+      position: relative;
+      padding-left: 20px;
+      border-left: 2px solid var(--color-border);
+      margin-left: 8px;
+    }
     .timeline-row { position: relative; margin-bottom: var(--space-3); }
     .timeline-pin {
-      position: absolute; left: -27px; top: 3px; width: 12px; height: 12px;
-      border-radius: 50%; background: var(--color-primary); border: 2px solid var(--color-surface);
+      position: absolute;
+      left: -27px;
+      top: 3px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--color-primary);
+      border: 2px solid var(--color-surface);
     }
-    .timeline-top { display: flex; justify-content: space-between; font-size: 0.9rem; font-weight: 800; color: var(--color-text-main); }
+    .timeline-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.88rem;
+      font-weight: 800;
+      color: var(--color-text-main);
+    }
     .history-date { font-size: 0.75rem; color: var(--color-text-muted); font-weight: 600; }
     .history-obs { margin: 4px 0 0; font-size: 0.85rem; color: var(--color-text-muted); }
     .history-user { font-size: 0.75rem; color: var(--color-text-light); display: block; margin-top: 4px; font-weight: 600; }
 
-    .admin-review-btn {
-      width: 100%; background: var(--pm-accent-purple); color: white; border: none; padding: 16px;
-      border-radius: var(--radius-full); font-size: 0.95rem; font-weight: 800; display: flex;
-      align-items: center; justify-content: center; gap: 8px; cursor: pointer; margin-bottom: var(--space-3);
-      box-shadow: var(--shadow-md); transition: transform 300ms var(--ease-spring);
-      &:active { transform: scale(0.98); }
-    }
-    .unadoptable-banner {
-      background: var(--color-surface); border-radius: var(--radius-lg); padding: var(--space-3); text-align: center;
-      display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--color-text-muted);
-      font-size: 0.9rem; font-weight: 700; border: 1px solid var(--color-border);
-    }
     .bottom-action {
-      margin-top: var(--space-5);
-      padding-bottom: var(--space-5);
+      margin-top: var(--space-4);
+      padding-bottom: var(--space-4);
+    }
+    .admin-review-btn {
+      width: 100%;
+      background: #7F56D9;
+      color: white;
+      border: none;
+      padding: 14px;
+      border-radius: var(--radius-full);
+      font-size: 0.95rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      margin-bottom: var(--space-3);
+      box-shadow: 0 4px 12px rgba(127, 86, 217, 0.25);
+      transition: transform 200ms ease;
+      &:active { transform: scale(0.98); }
     }
     .adopt-btn {
       width: 100%;
       background: var(--color-primary);
       color: white;
       border: none;
-      padding: 16px;
+      padding: 15px;
       border-radius: var(--radius-full);
-      font-size: 1.1rem;
+      font-size: 1.05rem;
       font-weight: 800;
       display: flex;
       align-items: center;
@@ -469,11 +623,23 @@ import { RevisionCasoModalComponent } from '../revision-caso-modal/revision-caso
       gap: 10px;
       box-shadow: var(--shadow-md);
       cursor: pointer;
-      transition: transform 300ms var(--ease-spring), background-color var(--transition-fast);
-      @media (hover: hover) {
-        &:hover { background: var(--color-primary-hover); }
-      }
+      transition: transform 200ms ease, background-color var(--transition-fast);
       &:active { transform: scale(0.98); }
+    }
+    .unadoptable-banner {
+      background: var(--color-surface);
+      border-radius: var(--radius-lg);
+      padding: 12px;
+      text-align: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      color: var(--color-text-muted);
+      font-size: 0.88rem;
+      font-weight: 700;
+      border: 1px solid var(--color-border);
+      ion-icon { font-size: 1.2rem; flex-shrink: 0; }
     }
   `]
 })
@@ -481,15 +647,24 @@ export class MascotaModalComponent implements OnInit {
   @Input() mascota!: Mascota;
   historial: any[] = [];
   esFav = false;
+  cargando = false;
+
+  // Permitir cerrar modal con la tecla Escape
+  @HostListener('window:keydown.escape')
+  onEscapeKey() {
+    this.cerrar();
+  }
 
   constructor(
     private modalCtrl: ModalController,
     public authService: AuthService,
     private seguimientoService: SeguimientoService,
-    private mascotasService: MascotasService
+    private mascotasService: MascotasService,
+    private cdr: ChangeDetectorRef
   ) {
     addIcons({ 
       chevronBackOutline, 
+      closeOutline,
       ellipsisVerticalOutline, 
       locationOutline, 
       heart, 
@@ -500,7 +675,10 @@ export class MascotaModalComponent implements OnInit {
       timeOutline, 
       alertCircleOutline, 
       shieldCheckmarkSharp,
-      warningOutline 
+      warningOutline,
+      calendarOutline,
+      pawOutline,
+      personOutline
     });
   }
 
@@ -508,12 +686,40 @@ export class MascotaModalComponent implements OnInit {
     this.cargarDetalleCompleto();
   }
 
+  getFotoMascota(): string {
+    if (this.mascota?.imagen && this.mascota.imagen.trim() !== '') {
+      return this.mascota.imagen;
+    }
+    return 'assets/shapes.svg';
+  }
+
+  tieneEspecificaciones(): boolean {
+    return !!(
+      this.mascota.especie || 
+      (this.mascota.raza && this.mascota.raza.trim() !== '') || 
+      this.mascota.genero || 
+      this.mascota.edad || 
+      this.mascota.peso || 
+      this.mascota.vacunado
+    );
+  }
+
   cargarDetalleCompleto() {
     if (!this.mascota?.id) return;
-    this.mascotasService.obtenerMascotaPorId(this.mascota.id).subscribe(data => {
-      if (data) {
-        this.mascota = { ...this.mascota, ...data };
-        this.historial = data.historial || [];
+    this.cargando = true;
+    this.mascotasService.obtenerMascotaPorId(this.mascota.id).subscribe({
+      next: (data: any) => {
+        this.cargando = false;
+        if (data && data.id) {
+          this.mascota = { ...this.mascota, ...data };
+          this.historial = data.historial || [];
+        }
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        console.warn('Error al consultar detalle de mascota:', err);
+        this.cargando = false;
+        this.cdr.detectChanges();
       }
     });
   }
@@ -525,6 +731,7 @@ export class MascotaModalComponent implements OnInit {
       case 'Buscando propietario': return 'badge-searching';
       case 'En proceso de adopción': return 'badge-in-process';
       case 'Adoptado': return 'badge-adopted';
+      case 'Reunido con propietario': return 'badge-adopted';
       case 'No disponible': return 'badge-nodisp';
       default: return 'badge-eval';
     }
@@ -532,12 +739,13 @@ export class MascotaModalComponent implements OnInit {
 
   formatTipoCaso(tipo?: string): string {
     switch (tipo) {
-      case 'encontrado': return 'Caso: Animal Encontrado';
-      case 'perdido': return 'Caso: Animal Perdido';
-      case 'presunto_abandono': return 'Caso: Presunto Abandono';
+      case 'encontrado': return '🔎 Animal Encontrado';
+      case 'perdido': return '🐾 Animal Perdido';
+      case 'presunto_abandono': return '🏠 Presunto Abandono';
       case 'maltrato':
-      case 'presunto_maltrato': return 'Caso: Presunto Maltrato Animal';
-      default: return '';
+      case 'presunto_maltrato': return '🚨 Posible Maltrato';
+      case 'adopcion_directa': return '🏠 Adopción';
+      default: return tipo || '';
     }
   }
 
@@ -581,12 +789,15 @@ export class MascotaModalComponent implements OnInit {
     const modal = await this.modalCtrl.create({
       component: RevisionCasoModalComponent,
       componentProps: { mascota: this.mascota },
-      cssClass: 'modal-revision'
+      cssClass: 'modal-revision',
+      backdropDismiss: true,
+      keyboardClose: true
     });
     modal.onDidDismiss().then((res) => {
       if (res.data?.actualizado) {
         this.cargarDetalleCompleto();
         this.mascotasService.cargarMascotas();
+        this.mascotasService.cargarEstadisticas().subscribe();
       }
     });
     await modal.present();
@@ -608,7 +819,9 @@ export class MascotaModalComponent implements OnInit {
     const formModal = await this.modalCtrl.create({
       component: FormularioAdopcionComponent,
       componentProps: { mascota: this.mascota },
-      cssClass: 'modal-registrar-mascota'
+      cssClass: 'modal-registrar-mascota',
+      backdropDismiss: true,
+      keyboardClose: true
     });
     
     formModal.onDidDismiss().then((res) => {
@@ -629,4 +842,3 @@ export class MascotaModalComponent implements OnInit {
     await formModal.present();
   }
 }
-

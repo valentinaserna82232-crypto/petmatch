@@ -4,10 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { IonHeader, IonToolbar, IonTitle, IonContent, IonIcon, IonBadge, ModalController } from '@ionic/angular';
 import { SeguimientoService, Adopcion, Seguimiento } from '../services/seguimiento.service';
 import { AuthService } from '../services/auth.service';
+import { MascotasService } from '../services/mascotas.service';
 import { addIcons } from 'ionicons';
 import { calendarOutline, checkmarkCircleOutline, ellipseOutline, alertCircleOutline, timeOutline, closeCircleOutline, lockClosedOutline } from 'ionicons/icons';
 import { SeguimientoModalComponent } from '../components/seguimiento-modal/seguimiento-modal.component';
 import { AdminSolicitudModalComponent } from '../components/solicitud-admin-modal/solicitud-admin-modal.component';
+import { MascotaModalComponent } from '../components/mascota-modal/mascota-modal.component';
 
 @Component({
   selector: 'app-seguimiento',
@@ -23,6 +25,7 @@ export class SeguimientoPage implements OnInit {
 
   constructor(
     private seguimientoService: SeguimientoService,
+    private mascotasService: MascotasService,
     public authService: AuthService,
     private modalCtrl: ModalController,
     private cdr: ChangeDetectorRef
@@ -72,6 +75,32 @@ export class SeguimientoPage implements OnInit {
 
   get solicitudesProcesadas() {
     return this.todasLasSolicitudes.filter(s => s.estado_general !== 'Pendiente de revisión' && s.estado_general !== 'En revisión');
+  }
+
+  async verDetalleMascota(mascota: any) {
+    if (!mascota) return;
+    const petId = mascota.id || mascota.animal_id;
+    if (petId) {
+      this.mascotasService.obtenerMascotaPorId(petId).subscribe(async (pet) => {
+        const modal = await this.modalCtrl.create({
+          component: MascotaModalComponent,
+          componentProps: { mascota: pet || mascota },
+          cssClass: 'modal-mascota',
+          backdropDismiss: true,
+          keyboardClose: true
+        });
+        await modal.present();
+      });
+    } else {
+      const modal = await this.modalCtrl.create({
+        component: MascotaModalComponent,
+        componentProps: { mascota },
+        cssClass: 'modal-mascota',
+        backdropDismiss: true,
+        keyboardClose: true
+      });
+      await modal.present();
+    }
   }
 
   seleccionarVista(vista: 'mis-adopciones' | 'admin-solicitudes') {

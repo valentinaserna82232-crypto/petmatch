@@ -34,9 +34,9 @@
         <div *ngFor="let adopcion of adopciones; let i = index" class="adopcion-card animate-slide-up stagger-{{(i % 5) + 1}}">
           
           <div class="card-header">
-            <img [src]="adopcion.mascota.imagen" class="pet-img" alt="Mascota">
+            <img [src]="adopcion.mascota.imagen" class="pet-img" alt="Mascota" (click)="verDetalleMascota(adopcion.mascota)" style="cursor: pointer;" title="Ver detalles de la mascota">
             <div class="header-info">
-              <h3 class="pet-name">{{ adopcion.mascota.nombre }}</h3>
+              <h3 class="pet-name" (click)="verDetalleMascota(adopcion.mascota)" style="cursor: pointer;" title="Ver detalles de la mascota">{{ adopcion.mascota.nombre }}</h3>
               <p class="adopt-date">Solicitud: {{ adopcion.fecha_solicitud | date:'dd/MM/yyyy' }}</p>
               <ion-badge [color]="getColorEstado(adopcion.estado_general)">
                 {{ adopcion.estado_general }}
@@ -129,9 +129,9 @@
         <div class="adopciones-list">
           <div *ngFor="let solicitud of solicitudesPendientes; let i = index" class="adopcion-card animate-slide-up stagger-{{(i % 5) + 1}}">
             <div class="card-header">
-              <img [src]="solicitud.mascota.imagen" class="pet-img" alt="Mascota">
+              <img [src]="solicitud.mascota.imagen" class="pet-img" alt="Mascota" (click)="verDetalleMascota(solicitud.mascota)" style="cursor: pointer;" title="Ver detalles de la mascota">
               <div class="header-info">
-                <h3 class="pet-name">{{ solicitud.mascota.nombre }}</h3>
+                <h3 class="pet-name" (click)="verDetalleMascota(solicitud.mascota)" style="cursor: pointer;" title="Ver detalles de la mascota">{{ solicitud.mascota.nombre }}</h3>
                 <p class="adopt-date">De: {{ solicitud.formulario?.nombres || 'Usuario' }}</p>
                 <ion-badge [color]="getColorEstado(solicitud.estado_general)">
                   {{ solicitud.estado_general }}
@@ -150,9 +150,9 @@
         <div class="adopciones-list">
           <div *ngFor="let solicitud of solicitudesProcesadas; let i = index" class="adopcion-card animate-slide-up stagger-{{(i % 5) + 1}}">
             <div class="card-header">
-              <img [src]="solicitud.mascota.imagen" class="pet-img" alt="Mascota">
+              <img [src]="solicitud.mascota.imagen" class="pet-img" alt="Mascota" (click)="verDetalleMascota(solicitud.mascota)" style="cursor: pointer;" title="Ver detalles de la mascota">
               <div class="header-info">
-                <h3 class="pet-name">{{ solicitud.mascota.nombre }}</h3>
+                <h3 class="pet-name" (click)="verDetalleMascota(solicitud.mascota)" style="cursor: pointer;" title="Ver detalles de la mascota">{{ solicitud.mascota.nombre }}</h3>
                 <p class="adopt-date">De: {{ solicitud.formulario?.nombres || 'Usuario' }}</p>
                 <ion-badge [color]="getColorEstado(solicitud.estado_general)">
                   {{ solicitud.estado_general }}

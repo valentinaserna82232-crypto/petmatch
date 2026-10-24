@@ -120,6 +120,39 @@
       </select>
     </div>
 
+    <!-- DASHBOARD DE TOTALES DE LA BASE DE DATOS -->
+    <div class="db-stats-bar animate-slide-up">
+      <div class="db-stat-card card-adopciones">
+        <div class="stat-icon-wrap cyan">
+          <ion-icon name="heart"></ion-icon>
+        </div>
+        <div class="stat-info">
+          <span class="stat-label">Total Adopciones</span>
+          <strong class="stat-value">{{ totalAdopcionesRegistradas }}</strong>
+        </div>
+      </div>
+
+      <div class="db-stat-card card-reportes">
+        <div class="stat-icon-wrap amber">
+          <ion-icon name="warning-outline"></ion-icon>
+        </div>
+        <div class="stat-info">
+          <span class="stat-label">Total Reportes</span>
+          <strong class="stat-value">{{ totalReportesRegistrados }}</strong>
+        </div>
+      </div>
+
+      <div class="db-stat-card card-disponibles">
+        <div class="stat-icon-wrap green">
+          <ion-icon name="paw"></ion-icon>
+        </div>
+        <div class="stat-info">
+          <span class="stat-label">Disponibles</span>
+          <strong class="stat-value">{{ totalMascotasDisponibles }}</strong>
+        </div>
+      </div>
+    </div>
+
     <!-- 3. PET CARDS GRID -->
     <div class="section-header-block">
       <div class="section-title-row">
@@ -142,18 +175,18 @@
       <div class="module-nav-row">
         <button class="pm-btn-white" [class.active-nav]="seccionPrincipal === 'adopciones'" type="button"
           (click)="setSeccionPrincipal('adopciones')">
-          🏠 Adopciones
+          🏠 Adopciones ({{ conteoAdopciones }})
         </button>
         <button class="pm-btn-white" [class.active-nav]="seccionPrincipal === 'reportes'" type="button"
           (click)="setSeccionPrincipal('reportes')">
-          🚨 Reportes
+          🚨 Reportes ({{ totalReportesActivos }})
         </button>
 
-        <span *ngIf="seccionPrincipal === 'reportes'" class="stats-badge warning">
-          <ion-icon name="warning-outline"></ion-icon> Total Reportes: {{ totalReportesActivos }}
+        <span class="stats-badge success" title="Total de adopciones en la base de datos">
+          <ion-icon name="heart"></ion-icon> Total Adopciones: {{ totalAdopcionesRegistradas }}
         </span>
-        <span *ngIf="seccionPrincipal === 'adopciones'" class="stats-badge success">
-          <ion-icon name="paw"></ion-icon> Disponibles: {{ totalMascotasDisponibles }}
+        <span class="stats-badge warning" title="Total de reportes en la base de datos">
+          <ion-icon name="warning-outline"></ion-icon> Total Reportes: {{ totalReportesRegistrados }}
         </span>
       </div>
 
@@ -161,19 +194,19 @@
       <div *ngIf="seccionPrincipal === 'reportes'" class="sub-nav-row">
         <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'perdido'" type="button"
           (click)="setSubSeccionReportes('perdido')">
-          🐾 Perdidos ({{ estadisticas?.reportes_perdidos || 0 }})
+          🐾 Perdidos ({{ conteoReportesPorTipo('perdido') }})
         </button>
         <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'encontrado'" type="button"
           (click)="setSubSeccionReportes('encontrado')">
-          🔎 Encontrados ({{ estadisticas?.reportes_encontrados || 0 }})
+          🔎 Encontrados ({{ conteoReportesPorTipo('encontrado') }})
         </button>
         <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'presunto_abandono'" type="button"
           (click)="setSubSeccionReportes('presunto_abandono')">
-          🏠 Abandonados ({{ estadisticas?.reportes_abandono || 0 }})
+          🏠 Abandonados ({{ conteoReportesPorTipo('presunto_abandono') }})
         </button>
         <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'maltrato'" type="button"
           (click)="setSubSeccionReportes('maltrato')">
-          🚨 Maltrato ({{ estadisticas?.reportes_maltrato || 0 }})
+          🚨 Maltrato ({{ conteoReportesPorTipo('maltrato') }})
         </button>
       </div>
     </div>
@@ -220,7 +253,12 @@
           <div class="pet-main-row">
             <div>
               <h3 class="pet-title">{{ m.nombre }}</h3>
-              <p class="pet-subtitle">{{ m.genero }} . {{ m.edad }}</p>
+              <p class="pet-subtitle">
+                <span *ngIf="m.genero">{{ m.genero }}</span>
+                <span *ngIf="m.genero && m.edad"> &bull; </span>
+                <span *ngIf="m.edad">{{ m.edad }}</span>
+                <span *ngIf="!m.genero && !m.edad">{{ m.especie }}</span>
+              </p>
             </div>
             <button class="arrow-btn" (click)="verDetalles(m); $event.stopPropagation()" aria-label="Ver detalles">
               <ion-icon name="arrow-up-outline" style="transform: rotate(45deg);"></ion-icon>
