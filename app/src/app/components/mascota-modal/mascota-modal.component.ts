@@ -186,8 +186,15 @@ import { RevisionCasoModalComponent } from '../revision-caso-modal/revision-caso
     </ion-content>
   `,
   styles: [`
+    :host {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
     .pet-details-content {
       --background: var(--color-bg);
+      width: 100%;
+      height: 100%;
     }
     .header-banner {
       height: 320px;

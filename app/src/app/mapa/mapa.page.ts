@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, ChangeDetectorRef, Input } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, Input, NgZone } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { 
@@ -68,7 +68,8 @@ export class MapaPage implements OnInit, OnDestroy {
   constructor(
     private mascotasService: MascotasService,
     private modalCtrl: ModalController,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private ngZone: NgZone
   ) {
     addIcons({ filterOutline, refreshOutline, locationOutline, optionsOutline, closeOutline });
   }
@@ -371,15 +372,30 @@ export class MapaPage implements OnInit, OnDestroy {
         </div>
       `;
       
+      const detailBtn = popupContent.querySelector('.popup-btn');
+      if (detailBtn) {
+        detailBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this.ngZone.run(() => {
+            this.abrirDetalle(m.mascota);
+          });
+        });
+      }
+      
       // Agregamos evento al botón del popup luego de crearlo
       marker.bindPopup(popupContent);
       
       marker.on('popupopen', () => {
         const btn = document.getElementById(`btn-detail-${m.id}`);
         if (btn) {
-          btn.addEventListener('click', () => {
-            this.abrirDetalle(m.mascota);
-          });
+          btn.onclick = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            this.ngZone.run(() => {
+              this.abrirDetalle(m.mascota);
+            });
+          };
         }
       });
       
