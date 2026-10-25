@@ -74,17 +74,81 @@ export class InicioPage implements OnInit {
   estadisticas: Estadisticas | null = null;
 
   get totalMascotasDisponibles(): number {
-    if (this.estadisticas && this.estadisticas.mascotas_disponibles !== undefined) {
-      return this.estadisticas.mascotas_disponibles;
-    }
     return this.mascotas.filter(m => m.estado === 'Disponible para adopción').length;
   }
 
   get totalReportesActivos(): number {
-    if (this.estadisticas && this.estadisticas.total_reportes !== undefined) {
-      return this.estadisticas.total_reportes;
+    return this.mascotas.filter(m => 
+      m.tipo_caso && m.tipo_caso !== 'adopcion_directa' &&
+      m.estado !== 'Disponible para adopción' && m.estado !== 'En proceso de adopción' &&
+      m.estado !== 'Adoptado' && m.estado !== 'Reunido con propietario'
+    ).length;
+  }
+
+  get totalAdopcionesRegistradas(): number {
+    return this.estadisticas?.adopciones ?? this.conteoAdopciones;
+  }
+
+  get totalReportesRegistrados(): number {
+    return this.estadisticas?.total_reportes ?? this.totalReportesActivos;
+  }
+
+  get conteoAdopciones(): number {
+    let list = this.mascotas.filter(m => 
+      m.estado === 'Disponible para adopción' || m.estado === 'En proceso de adopción'
+    );
+    if (this.categoriaSeleccionada && this.categoriaSeleccionada !== 'All') {
+      if (this.categoriaSeleccionada === 'Otros') {
+        if (this.otraEspecieSeleccionada) {
+          list = list.filter(m => (m.especie || '').toLowerCase() === this.otraEspecieSeleccionada.toLowerCase());
+        } else {
+          list = list.filter(m => !['perro', 'gato', 'ave', 'pez'].includes((m.especie || '').toLowerCase()));
+        }
+      } else {
+        list = list.filter(m => (m.especie || '').toLowerCase().includes(this.categoriaSeleccionada.toLowerCase()));
+      }
     }
-    return this.mascotas.filter(m => m.tipo_caso && m.tipo_caso !== 'adopcion_directa').length;
+    if (this.busqueda && this.busqueda.trim()) {
+      const q = this.busqueda.toLowerCase().trim();
+      list = list.filter(m => 
+        (m.nombre && m.nombre.toLowerCase().includes(q)) ||
+        (m.descripcion && m.descripcion.toLowerCase().includes(q)) ||
+        (m.raza && m.raza.toLowerCase().includes(q)) ||
+        (m.ubicacion && m.ubicacion.toLowerCase().includes(q))
+      );
+    }
+    return list.length;
+  }
+
+  conteoReportesPorTipo(tipo: string): number {
+    let list = this.mascotas.filter(m => 
+      m.estado !== 'Disponible para adopción' && m.estado !== 'En proceso de adopción' &&
+      m.estado !== 'Adoptado' && m.estado !== 'Reunido con propietario'
+    );
+    if (this.categoriaSeleccionada && this.categoriaSeleccionada !== 'All') {
+      if (this.categoriaSeleccionada === 'Otros') {
+        if (this.otraEspecieSeleccionada) {
+          list = list.filter(m => (m.especie || '').toLowerCase() === this.otraEspecieSeleccionada.toLowerCase());
+        } else {
+          list = list.filter(m => !['perro', 'gato', 'ave', 'pez'].includes((m.especie || '').toLowerCase()));
+        }
+      } else {
+        list = list.filter(m => (m.especie || '').toLowerCase().includes(this.categoriaSeleccionada.toLowerCase()));
+      }
+    }
+    if (this.busqueda && this.busqueda.trim()) {
+      const q = this.busqueda.toLowerCase().trim();
+      list = list.filter(m => 
+        (m.nombre && m.nombre.toLowerCase().includes(q)) ||
+        (m.descripcion && m.descripcion.toLowerCase().includes(q)) ||
+        (m.raza && m.raza.toLowerCase().includes(q)) ||
+        (m.ubicacion && m.ubicacion.toLowerCase().includes(q))
+      );
+    }
+    if (tipo === 'maltrato') {
+      return list.filter(m => m.tipo_caso === 'maltrato' || m.tipo_caso === 'presunto_maltrato').length;
+    }
+    return list.filter(m => m.tipo_caso === tipo).length;
   }
 
   get mascotasFiltradas() {

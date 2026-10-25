@@ -34,8 +34,8 @@ export interface Mascota {
   nombre: string;
   especie: string;
   raza?: string;
-  genero: 'Macho' | 'Hembra';
-  edad: string;
+  genero?: 'Macho' | 'Hembra' | string;
+  edad?: string;
   peso?: string;
   vacunado?: string;
   descripcion: string;
@@ -49,6 +49,7 @@ export interface Mascota {
   estado?: EstadoAnimal;
   tipo_caso?: TipoCaso;
   fecha_reporte?: string;
+  fecha_registro?: string;
   fecha_limite_revision?: string;
   motivo_no_disponible?: string;
   dias_busqueda?: number;
@@ -66,6 +67,7 @@ export interface Avistamiento {
   lat?: number;
   lng?: number;
   imagen_evidencia?: string;
+  foto?: string;
   es_anonimo?: boolean;
   tipo_reporte?: 'avistamiento' | 'maltrato' | 'presunto_maltrato' | 'encontrado' | 'perdido' | 'presunto_abandono';
   fecha_avistamiento?: string;
@@ -153,22 +155,22 @@ export class MascotasService {
           return of(cached);
         }
         const fallback: Estadisticas = {
-          usuarios: 3,
-          usuarios_admin: 1,
-          usuarios_generales: 2,
+          usuarios: 0,
+          usuarios_admin: 0,
+          usuarios_generales: 0,
           solicitudes_admin: 0,
-          mascotas_registradas: 12,
-          mascotas_disponibles: 1,
-          mascotas_en_proceso: 2,
-          mascotas_adoptadas: 1,
-          total_reportes: 9,
-          reportes_perdidos: 3,
-          reportes_encontrados: 1,
-          reportes_abandono: 1,
-          reportes_maltrato: 2,
-          avistamientos: 4,
-          adopciones: 3,
-          solicitudes_pendientes: 2
+          mascotas_registradas: 0,
+          mascotas_disponibles: 0,
+          mascotas_en_proceso: 0,
+          mascotas_adoptadas: 0,
+          total_reportes: 0,
+          reportes_perdidos: 0,
+          reportes_encontrados: 0,
+          reportes_abandono: 0,
+          reportes_maltrato: 0,
+          avistamientos: 0,
+          adopciones: 0,
+          solicitudes_pendientes: 0
         };
         return of(fallback);
       })

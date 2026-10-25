@@ -26,40 +26,43 @@ function normalizarFilaMascota($row, $conexion = null) {
     // Normalizar ID
     $row['id'] = intval($row['id']);
 
-    // Normalizar Género (sexo)
-    $sexoVal = strtolower(trim($row['sexo'] ?? ($row['genero'] ?? '')));
-    if ($sexoVal === '0' || $sexoVal === 'hembra' || $sexoVal === 'femenino' || $sexoVal === 'female') {
-        $row['genero'] = 'Hembra';
-    } elseif ($sexoVal === '1' || $sexoVal === 'macho' || $sexoVal === 'masculino' || $sexoVal === 'male') {
-        $row['genero'] = 'Macho';
+    // Normalizar Género (sexo) sin inventar valores
+    $sexoRaw = isset($row['sexo']) ? trim((string)$row['sexo']) : (isset($row['genero']) ? trim((string)$row['genero']) : '');
+    if ($sexoRaw !== '') {
+        $sexoVal = strtolower($sexoRaw);
+        if ($sexoVal === '0' || $sexoVal === 'hembra' || $sexoVal === 'femenino' || $sexoVal === 'female') {
+            $row['genero'] = 'Hembra';
+        } elseif ($sexoVal === '1' || $sexoVal === 'macho' || $sexoVal === 'masculino' || $sexoVal === 'male') {
+            $row['genero'] = 'Macho';
+        } else {
+            $row['genero'] = ucfirst($sexoVal);
+        }
     } else {
-        $row['genero'] = !empty($row['sexo']) ? ucfirst($row['sexo']) : (!empty($row['genero']) ? ucfirst($row['genero']) : 'Hembra');
+        $row['genero'] = null; // No registrado en DB
     }
 
     // Normalizar Imagen / Foto
-    $row['imagen'] = !empty($row['foto']) ? $row['foto'] : (!empty($row['imagen']) ? $row['imagen'] : 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=800&q=80');
+    $row['imagen'] = !empty($row['foto']) ? $row['foto'] : (!empty($row['imagen']) ? $row['imagen'] : 'assets/shapes.svg');
 
     // Normalizar Ubicación
     if (empty($row['ubicacion'])) {
-        $row['ubicacion'] = 'A 2km de distancia';
+        $row['ubicacion'] = 'No especificada';
     }
 
-    // Normalizar Edad
-    if (isset($row['edad']) && is_numeric($row['edad'])) {
+    // Normalizar Edad sin inventar valores
+    if (isset($row['edad']) && is_numeric($row['edad']) && intval($row['edad']) > 0) {
         $row['edad'] = $row['edad'] . ($row['edad'] == 1 ? ' año' : ' años');
-    } elseif (empty($row['edad'])) {
-        $row['edad'] = '1 año';
+    } elseif (!empty($row['edad']) && !is_numeric($row['edad'])) {
+        $row['edad'] = trim($row['edad']);
+    } else {
+        $row['edad'] = null; // No registrado en DB
     }
 
-    // Normalizar Peso
-    if (empty($row['peso'])) {
-        $row['peso'] = '4kg';
-    }
+    // Normalizar Peso sin inventar valores
+    $row['peso'] = !empty($row['peso']) ? trim($row['peso']) : null;
 
-    // Normalizar Vacunado
-    if (empty($row['vacunado'])) {
-        $row['vacunado'] = 'Al día';
-    }
+    // Normalizar Vacunado sin inventar valores
+    $row['vacunado'] = !empty($row['vacunado']) ? trim($row['vacunado']) : null;
 
     // Normalizar usuario_id
     $row['usuario_id'] = (isset($row['usuario_id']) && $row['usuario_id'] !== null && $row['usuario_id'] !== '') ? intval($row['usuario_id']) : null;
