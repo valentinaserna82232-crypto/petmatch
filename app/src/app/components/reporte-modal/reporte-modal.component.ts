@@ -527,32 +527,85 @@ export class ReporteModalComponent {
 
     const tituloCompleto = `${prefijo} ${this.nombre_animal.trim()}`;
 
-    this.mascotasService.crearAvistamiento({
-      nombre_animal: tituloCompleto,
+    const datosParaVerificar = {
+      nombre: this.nombre_animal.trim(),
       especie: especieFinal,
       ubicacion: this.ubicacion,
-      lat: this.lat,
-      lng: this.lng,
       descripcion: this.descripcion,
-      imagen_evidencia: this.imagen_evidencia,
-      nombre_usuario: reportante,
-      usuario_id: this.esAnonimo ? undefined : (this.authService.usuarioActual?.id || undefined),
-      es_anonimo: this.esAnonimo,
-      tipo_reporte: this.tipoReporte
-    }).subscribe(() => {
-      let mensajeExito = '¡Reporte registrado exitosamente!';
-      if (this.tipoReporte === 'encontrado') {
-        mensajeExito = '¡Animal registrado como encontrado! Ha iniciado el período oficial de 30 días para buscar a su propietario.';
-      } else if (this.tipoReporte === 'presunto_abandono') {
-        mensajeExito = '¡Caso registrado como presunto abandono! Pasa a evaluación administrativa por el equipo de protección animal.';
-      } else if (this.tipoReporte === 'perdido') {
-        mensajeExito = '¡Alerta de mascota perdida registrada! La comunidad ya puede ver el reporte para ayudarte.';
-      } else if (this.tipoReporte === 'maltrato') {
-        mensajeExito = '¡Reporte de presunto maltrato registrado con éxito! Pasa a evaluación administrativa.\n\nRecuerda los canales oficiales de orientación:\n• Línea 123 (Emergencias)\n• Línea 122 GELMA (Fiscalía General)\n• Inspección de Policía de Protección Animal';
+      imagen: this.imagen_evidencia,
+      foto: this.imagen_evidencia
+    };
+
+    // 1. Comprobar si existen reportes anteriores de esa misma mascota
+    this.mascotasService.verificarCoincidencia(datosParaVerificar).subscribe(resCoinc => {
+      if (resCoinc && resCoinc.coincidencia && resCoinc.mascota_existente) {
+        const match = resCoinc.mascota_existente;
+        const motivosStr = resCoinc.motivos && resCoinc.motivos.length > 0 ? resCoinc.motivos.join('\n• ') : 'Características coincidentes';
+        
+        const confirmar = confirm(
+          `⚠️ ¡POSIBLE MASCOTA YA REGISTRADA DETECTADA!\n\n` +
+          `Hemos identificado que esta mascota posiblemente ya tiene un reporte anterior en PetMatch:\n\n` +
+          `• Mascota: ${match.nombre}\n` +
+          `• Especie: ${match.especie} (${match.raza || 'Sin raza especificada'})\n` +
+          `• Última ubicación conocida: ${match.ubicacion}\n` +
+          `• Criterios de coincidencia:\n• ${motivosStr}\n\n` +
+          `¿Confirmas que se trata de la misma mascota?\n\n` +
+          `[Aceptar] = Sí, es la misma mascota (Actualizará su ubicación actual, guardará el historial de movimientos y notificará a quien la registró originalmente sin duplicar el reporte).\n` +
+          `[Cancelar] = No, es una mascota diferente (Crear un nuevo reporte independiente).`
+        );
+
+        if (confirmar) {
+          const updaterId = this.esAnonimo ? null : (this.authService.usuarioActual?.id || null);
+          this.mascotasService.actualizarUbicacionMascota({
+            animal_id: match.id,
+            nueva_ubicacion: this.ubicacion,
+            lat: this.lat,
+            lng: this.lng,
+            usuario_id: updaterId,
+            observacion: `Avistamiento/Actualización: ${this.descripcion}`,
+            tipo_reporte: this.tipoReporte,
+            es_anonimo: this.esAnonimo,
+            imagen: this.imagen_evidencia
+          }).subscribe((resUpd: any) => {
+            if (resUpd && resUpd.exito) {
+              alert(`¡Ubicación actualizada con éxito!\n\nSe ha actualizado el reporte existente de ${match.nombre} con su nueva ubicación ("${this.ubicacion}"). La persona que realizó el registro original ha recibido una notificación informativa.`);
+              this.modalCtrl.dismiss({ reload: true });
+            } else {
+              alert('Error al actualizar la ubicación: ' + (resUpd?.mensaje || 'Error desconocido'));
+            }
+          });
+          return;
+        }
       }
 
-      alert(mensajeExito);
-      this.modalCtrl.dismiss();
+      // 2. Si no hay coincidencia o se indicó que es diferente: crear nuevo reporte
+      this.mascotasService.crearAvistamiento({
+        nombre_animal: tituloCompleto,
+        especie: especieFinal,
+        ubicacion: this.ubicacion,
+        lat: this.lat,
+        lng: this.lng,
+        descripcion: this.descripcion,
+        imagen_evidencia: this.imagen_evidencia,
+        nombre_usuario: reportante,
+        usuario_id: this.esAnonimo ? undefined : (this.authService.usuarioActual?.id || undefined),
+        es_anonimo: this.esAnonimo,
+        tipo_reporte: this.tipoReporte
+      }).subscribe(() => {
+        let mensajeExito = '¡Reporte registrado exitosamente!';
+        if (this.tipoReporte === 'encontrado') {
+          mensajeExito = '¡Animal registrado como encontrado! Ha iniciado el período oficial de 30 días para buscar a su propietario.';
+        } else if (this.tipoReporte === 'presunto_abandono') {
+          mensajeExito = '¡Caso registrado como presunto abandono! Pasa a evaluación administrativa por el equipo de protección animal.';
+        } else if (this.tipoReporte === 'perdido') {
+          mensajeExito = '¡Alerta de mascota perdida registrada! La comunidad ya puede ver el reporte para ayudarte.';
+        } else if (this.tipoReporte === 'maltrato') {
+          mensajeExito = '¡Reporte de presunto maltrato registrado con éxito! Pasa a evaluación administrativa.\n\nRecuerda los canales oficiales de orientación:\n• Línea 123 (Emergencias)\n• Línea 122 GELMA (Fiscalía General)\n• Inspección de Policía de Protección Animal';
+        }
+
+        alert(mensajeExito);
+        this.modalCtrl.dismiss({ reload: true });
+      });
     });
   }
 

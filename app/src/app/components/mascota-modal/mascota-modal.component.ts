@@ -186,7 +186,7 @@ import { RevisionCasoModalComponent } from '../revision-caso-modal/revision-caso
 
         <!-- HISTORIAL DEL CASO -->
         <div class="history-section" *ngIf="historial && historial.length > 0">
-          <h2>Historial del Caso</h2>
+          <h2>Historial de Estados del Caso</h2>
           <div class="timeline">
             <div class="timeline-row" *ngFor="let h of historial">
               <div class="timeline-pin"></div>
@@ -197,6 +197,25 @@ import { RevisionCasoModalComponent } from '../revision-caso-modal/revision-caso
                 </div>
                 <p class="history-obs" *ngIf="h.motivo_observacion">{{ h.motivo_observacion }}</p>
                 <small class="history-user" *ngIf="h.nombre_usuario">Registrado por: {{ h.nombre_usuario }}</small>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- HISTORIAL DE UBICACIONES Y MOVIMIENTOS -->
+        <div class="history-section" *ngIf="historialUbicaciones && historialUbicaciones.length > 0">
+          <h2>📍 Historial de Ubicaciones y Movimientos</h2>
+          <div class="timeline">
+            <div class="timeline-row" *ngFor="let u of historialUbicaciones">
+              <div class="timeline-pin location-pin"></div>
+              <div class="timeline-content">
+                <div class="timeline-top">
+                  <span class="history-state location-state">{{ u.ubicacion_nueva }}</span>
+                  <span class="history-date">{{ u.fecha_hora }}</span>
+                </div>
+                <p class="history-obs" *ngIf="u.ubicacion_anterior"><small style="color: #64748B;">Ubicación anterior: {{ u.ubicacion_anterior }}</small></p>
+                <p class="history-obs" *ngIf="u.observacion">{{ u.observacion }}</p>
+                <small class="history-user">Registrado por: {{ u.reportado_por || 'Miembro de la comunidad' }}</small>
               </div>
             </div>
           </div>
@@ -646,6 +665,7 @@ import { RevisionCasoModalComponent } from '../revision-caso-modal/revision-caso
 export class MascotaModalComponent implements OnInit {
   @Input() mascota!: Mascota;
   historial: any[] = [];
+  historialUbicaciones: any[] = [];
   esFav = false;
   cargando = false;
 
@@ -713,6 +733,7 @@ export class MascotaModalComponent implements OnInit {
         if (data && data.id) {
           this.mascota = { ...this.mascota, ...data };
           this.historial = data.historial || [];
+          this.historialUbicaciones = data.historial_ubicaciones || [];
         }
         this.cdr.detectChanges();
       },

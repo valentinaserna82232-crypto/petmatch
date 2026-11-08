@@ -32,6 +32,12 @@
         </div>
 
         <div class="btn-row" style="margin-top: 0; display: flex; flex-direction: column; gap: var(--space-3);">
+          <button class="pm-btn-primary full-btn" (click)="abrirNotificaciones()">
+            <ion-icon name="notifications-outline"></ion-icon>
+            Mis Notificaciones
+            <span *ngIf="noLeidas > 0" class="badge-unread" style="margin-left: 8px; background: #EF4444; color: #FFFFFF; border-radius: 10px; padding: 2px 8px; font-weight: 800; font-size: 0.75rem;">{{ noLeidas }}</span>
+          </button>
+
           <button class="pm-btn-outline full-btn" (click)="editarPerfil()">
             <ion-icon name="create-outline"></ion-icon>
             Editar Perfil

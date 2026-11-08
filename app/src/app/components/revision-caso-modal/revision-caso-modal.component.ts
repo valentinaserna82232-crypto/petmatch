@@ -78,6 +78,25 @@ import { AuthService } from '../../services/auth.service';
           </div>
         </div>
 
+        <!-- Historial de Ubicaciones y Movimientos -->
+        <div class="history-section" *ngIf="historialUbicaciones && historialUbicaciones.length > 0">
+          <h3>📍 Historial de Ubicaciones y Movimientos</h3>
+          <div class="timeline">
+            <div class="timeline-item" *ngFor="let u of historialUbicaciones">
+              <div class="dot" style="background: #0284c7;"></div>
+              <div class="timeline-body">
+                <div class="timeline-header">
+                  <span class="status-name" style="color: #0284c7;">{{ u.ubicacion_nueva }}</span>
+                  <span class="time-stamp">{{ u.fecha_hora }}</span>
+                </div>
+                <p class="obs" *ngIf="u.ubicacion_anterior"><small style="color: #64748B;">Ubicación anterior: {{ u.ubicacion_anterior }}</small></p>
+                <p class="obs" *ngIf="u.observacion">{{ u.observacion }}</p>
+                <small>Registrado por: {{ u.reportado_por || 'Miembro de la comunidad' }}</small>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Panel de Decisiones Administrativas Oficiales -->
         <div class="decision-panel">
           <h3>Resolución Administrativa</h3>
@@ -249,6 +268,7 @@ import { AuthService } from '../../services/auth.service';
 export class RevisionCasoModalComponent implements OnInit {
   @Input() mascota!: Mascota;
   historial: any[] = [];
+  historialUbicaciones: any[] = [];
   opcionSeleccionada: EstadoAnimal | null = null;
   motivoObservacion = '';
   procesando = false;
@@ -270,6 +290,7 @@ export class RevisionCasoModalComponent implements OnInit {
       if (data) {
         this.mascota = data;
         this.historial = data.historial || [];
+        this.historialUbicaciones = (data as any).historial_ubicaciones || [];
       }
     });
   }

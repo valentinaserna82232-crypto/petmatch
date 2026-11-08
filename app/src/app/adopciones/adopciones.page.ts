@@ -103,6 +103,8 @@ export class AdopcionesPage implements OnInit {
     if (!id) return;
     if (confirm('¿Eliminar este reporte de avistamiento de la base de datos?')) {
       this.mascotasService.eliminarAvistamiento(id).subscribe(() => {
+        this.cargarReportes();
+        this.mascotasService.cargarEstadisticas().subscribe();
         alert('Reporte eliminado de la base de datos.');
       });
     }

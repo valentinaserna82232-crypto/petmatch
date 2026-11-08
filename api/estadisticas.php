@@ -51,25 +51,74 @@ if ($res) { $stats['mascotas_en_proceso'] = intval($res->fetch_assoc()['c']); }
 $res = $conexion->query("SELECT COUNT(*) as c FROM animales WHERE estado = 'Adoptado'");
 if ($res) { $stats['mascotas_adoptadas'] = intval($res->fetch_assoc()['c']); }
 
-// 3. Reportes por tipo (solo reportes activos, excluyendo animales ya adoptados, en adopción o reunidos con propietario)
-$res = $conexion->query("SELECT COUNT(*) as c FROM animales WHERE tipo_caso = 'perdido' AND (estado NOT IN ('Adoptado', 'Reunido con propietario', 'Disponible para adopción', 'En proceso de adopción') OR estado IS NULL)");
-if ($res) { $stats['reportes_perdidos'] = intval($res->fetch_assoc()['c']); }
+// 3. Reportes por tipo y Total deduplicado (MySQL directo, sin duplicar avistamientos enlazados a animales)
+// Se contabilizan reportes activos de la comunidad para todos los usuarios y administradores
 
-$res = $conexion->query("SELECT COUNT(*) as c FROM animales WHERE tipo_caso = 'encontrado' AND (estado NOT IN ('Adoptado', 'Reunido con propietario', 'Disponible para adopción', 'En proceso de adopción') OR estado IS NULL)");
-if ($res) { $stats['reportes_encontrados'] = intval($res->fetch_assoc()['c']); }
+// IDs de animales ya representados en avistamientos
+$animalIdsEnAvist = "SELECT COALESCE(animal_id, 0) FROM avistamientos WHERE animal_id IS NOT NULL";
 
-$res = $conexion->query("SELECT COUNT(*) as c FROM animales WHERE tipo_caso = 'presunto_abandono' AND (estado NOT IN ('Adoptado', 'Reunido con propietario', 'Disponible para adopción', 'En proceso de adopción') OR estado IS NULL)");
-if ($res) { $stats['reportes_abandono'] = intval($res->fetch_assoc()['c']); }
+// Perdidos
+$resPerdidos = $conexion->query("SELECT COUNT(*) as c FROM (
+    SELECT id FROM avistamientos WHERE LOWER(tipo_reporte) = 'perdido'
+    UNION
+    SELECT a.id FROM animales a 
+    WHERE a.tipo_caso = 'perdido' 
+      AND (a.estado NOT IN ('Adoptado', 'Reunido con propietario', 'Disponible para adopción', 'En proceso de adopción') OR a.estado IS NULL)
+      AND a.id NOT IN ($animalIdsEnAvist)
+) as t");
+$stats['reportes_perdidos'] = $resPerdidos ? intval($resPerdidos->fetch_assoc()['c']) : 0;
 
-$resMaltrato = $conexion->query("SELECT COUNT(*) as c FROM animales WHERE tipo_caso IN ('maltrato', 'presunto_maltrato') AND (estado NOT IN ('Adoptado', 'Reunido con propietario', 'Disponible para adopción', 'En proceso de adopción') OR estado IS NULL)");
+// Encontrados
+$resEncontrados = $conexion->query("SELECT COUNT(*) as c FROM (
+    SELECT id FROM avistamientos WHERE LOWER(tipo_reporte) IN ('encontrado', 'avistamiento')
+    UNION
+    SELECT a.id FROM animales a 
+    WHERE a.tipo_caso = 'encontrado' 
+      AND (a.estado NOT IN ('Adoptado', 'Reunido con propietario', 'Disponible para adopción', 'En proceso de adopción') OR a.estado IS NULL)
+      AND a.id NOT IN ($animalIdsEnAvist)
+) as t");
+$stats['reportes_encontrados'] = $resEncontrados ? intval($resEncontrados->fetch_assoc()['c']) : 0;
+
+// Presunto Abandono
+$resAbandono = $conexion->query("SELECT COUNT(*) as c FROM (
+    SELECT id FROM avistamientos WHERE LOWER(tipo_reporte) IN ('presunto_abandono', 'abandono')
+    UNION
+    SELECT a.id FROM animales a 
+    WHERE a.tipo_caso = 'presunto_abandono' 
+      AND (a.estado NOT IN ('Adoptado', 'Reunido con propietario', 'Disponible para adopción', 'En proceso de adopción') OR a.estado IS NULL)
+      AND a.id NOT IN ($animalIdsEnAvist)
+) as t");
+$stats['reportes_abandono'] = $resAbandono ? intval($resAbandono->fetch_assoc()['c']) : 0;
+
+// Maltrato
+$resMaltrato = $conexion->query("SELECT COUNT(*) as c FROM (
+    SELECT id FROM avistamientos WHERE (LOWER(tipo_reporte) IN ('maltrato', 'presunto_maltrato') OR nombre_animal LIKE '%MALTRATO%' OR nombre_animal LIKE '%DENUNCIA%')
+    UNION
+    SELECT a.id FROM animales a 
+    WHERE a.tipo_caso IN ('maltrato', 'presunto_maltrato') 
+      AND (a.estado NOT IN ('Adoptado', 'Reunido con propietario', 'Disponible para adopción', 'En proceso de adopción') OR a.estado IS NULL)
+      AND a.id NOT IN ($animalIdsEnAvist)
+) as t");
 $stats['reportes_maltrato'] = $resMaltrato ? intval($resMaltrato->fetch_assoc()['c']) : 0;
 
-// 4. Avistamientos
+// 4. Avistamientos totales registrados en la tabla
 $res = $conexion->query("SELECT COUNT(*) as c FROM avistamientos");
 if ($res) { $stats['avistamientos'] = intval($res->fetch_assoc()['c']); }
 
-// Total de reportes activos mostrados en la sección de reportes
-$stats['total_reportes'] = $stats['reportes_perdidos'] + $stats['reportes_encontrados'] + $stats['reportes_abandono'] + $stats['reportes_maltrato'];
+// Total de reportes reales únicos en base de datos (conteo directo y deduplicado en MySQL)
+$resTotal = $conexion->query("SELECT COUNT(*) as total FROM (
+    SELECT id, 'avistamiento' as origen FROM avistamientos
+    UNION
+    SELECT a.id, 'animal' as origen FROM animales a 
+    WHERE a.tipo_caso IN ('perdido', 'encontrado', 'presunto_abandono', 'maltrato', 'presunto_maltrato')
+      AND (a.estado NOT IN ('Adoptado', 'Reunido con propietario', 'Disponible para adopción', 'En proceso de adopción') OR a.estado IS NULL)
+      AND a.id NOT IN ($animalIdsEnAvist)
+) as t");
+if ($resTotal) {
+    $stats['total_reportes'] = intval($resTotal->fetch_assoc()['total']);
+} else {
+    $stats['total_reportes'] = $stats['reportes_perdidos'] + $stats['reportes_encontrados'] + $stats['reportes_abandono'] + $stats['reportes_maltrato'];
+}
 
 // 5. Adopciones registradas en el sistema (independiente de las disponibles)
 $resAdop = $conexion->query("SELECT COUNT(*) as c FROM adopciones");

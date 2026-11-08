@@ -29,7 +29,8 @@ import {
   logInOutline,
   peopleOutline,
   logOutOutline,
-  refreshOutline
+  refreshOutline,
+  notificationsOutline
 } from 'ionicons/icons';
 
 import { MascotasService, Mascota, ESPECIES_PRINCIPALES, Estadisticas } from '../services/mascotas.service';
@@ -38,6 +39,7 @@ import { SeguimientoService } from '../services/seguimiento.service';
 import { MascotaModalComponent } from '../components/mascota-modal/mascota-modal.component';
 import { AdminCrudModalComponent } from '../components/admin-crud-modal/admin-crud-modal.component';
 import { AuthModalComponent } from '../components/auth-modal/auth-modal.component';
+import { NotificacionesModalComponent } from '../components/notificaciones-modal/notificaciones-modal.component';
 import { ReporteModalComponent } from '../components/reporte-modal/reporte-modal.component';
 import { AdminUsersModalComponent } from '../components/admin-users-modal/admin-users-modal.component';
 import { RevisionCasoModalComponent } from '../components/revision-caso-modal/revision-caso-modal.component';
@@ -72,12 +74,17 @@ export class InicioPage implements OnInit {
   especiesOtras = ['Conejo', 'Hámster', 'Tortuga', 'Caballo', 'Cerdo', 'Erizo'];
 
   estadisticas: Estadisticas | null = null;
+  conteoNotificacionesNoLeidas = 0;
 
   get totalMascotasDisponibles(): number {
     return this.mascotas.filter(m => m.estado === 'Disponible para adopción').length;
   }
 
   get totalReportesActivos(): number {
+    // Si tenemos estadísticas sincronizadas de MySQL en el backend, usar el valor real y deduplicado
+    if (this.estadisticas && typeof this.estadisticas.total_reportes === 'number') {
+      return this.estadisticas.total_reportes;
+    }
     return this.mascotas.filter(m => 
       m.tipo_caso && m.tipo_caso !== 'adopcion_directa' &&
       m.estado !== 'Disponible para adopción' && m.estado !== 'En proceso de adopción' &&
@@ -121,6 +128,17 @@ export class InicioPage implements OnInit {
   }
 
   conteoReportesPorTipo(tipo: string): number {
+    // Si no hay filtro de especie ni búsqueda activa, usar datos reales y deduplicados de MySQL
+    const sinFiltroCat = !this.categoriaSeleccionada || this.categoriaSeleccionada === 'All' || this.categoriaSeleccionada === 'Todos';
+    const sinBusqueda = !this.busqueda || !this.busqueda.trim();
+
+    if (sinFiltroCat && sinBusqueda && this.estadisticas) {
+      if (tipo === 'perdido') return this.estadisticas.reportes_perdidos || 0;
+      if (tipo === 'encontrado') return this.estadisticas.reportes_encontrados || 0;
+      if (tipo === 'presunto_abandono') return this.estadisticas.reportes_abandono || 0;
+      if (tipo === 'maltrato') return this.estadisticas.reportes_maltrato || 0;
+    }
+
     let list = this.mascotas.filter(m => 
       m.estado !== 'Disponible para adopción' && m.estado !== 'En proceso de adopción' &&
       m.estado !== 'Adoptado' && m.estado !== 'Reunido con propietario'
@@ -229,13 +247,22 @@ export class InicioPage implements OnInit {
       logInOutline,
       peopleOutline,
       logOutOutline,
-      refreshOutline
+      refreshOutline,
+      notificationsOutline
     });
   }
 
   ngOnInit() {
     this.authService.usuario$.subscribe(user => {
       this.usuarioActual = user;
+      if (user && user.id) {
+        this.mascotasService.obtenerNotificaciones(user.id).subscribe();
+      }
+      this.cdr.detectChanges();
+    });
+
+    this.mascotasService.conteoNoLeidas$.subscribe(count => {
+      this.conteoNotificacionesNoLeidas = count;
       this.cdr.detectChanges();
     });
 
@@ -259,6 +286,9 @@ export class InicioPage implements OnInit {
 
   ionViewWillEnter() {
     this.usuarioActual = this.authService.usuarioActual;
+    if (this.usuarioActual && this.usuarioActual.id) {
+      this.mascotasService.obtenerNotificaciones(this.usuarioActual.id).subscribe();
+    }
     this.consultarDatosYEstadisticas();
   }
 
@@ -339,7 +369,8 @@ export class InicioPage implements OnInit {
       cssClass: 'modal-mascota'
     });
     modal.onDidDismiss().then(() => {
-      this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda, this.estadoFiltro);
+      this.consultarDatosYEstadisticas();
+      this.cdr.detectChanges();
     });
     await modal.present();
   }
@@ -357,7 +388,7 @@ export class InicioPage implements OnInit {
       cssClass: 'modal-registrar-mascota'
     });
     modal.onDidDismiss().then((res) => {
-      this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
+      this.consultarDatosYEstadisticas();
       this.cdr.detectChanges();
     });
     await modal.present();
@@ -377,7 +408,7 @@ export class InicioPage implements OnInit {
       cssClass: 'modal-registrar-mascota'
     });
     modal.onDidDismiss().then((res) => {
-      this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
+      this.consultarDatosYEstadisticas();
       this.cdr.detectChanges();
     });
     await modal.present();
@@ -397,7 +428,7 @@ export class InicioPage implements OnInit {
           alert('Error al eliminar: ' + res.mensaje);
         } else {
           alert('Mascota eliminada del registro.');
-          this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
+          this.consultarDatosYEstadisticas();
           this.cdr.detectChanges();
         }
       });
@@ -418,7 +449,7 @@ export class InicioPage implements OnInit {
       cssClass: 'modal-revision'
     });
     modal.onDidDismiss().then(() => {
-      this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda, this.estadoFiltro);
+      this.consultarDatosYEstadisticas();
       this.cdr.detectChanges();
     });
     await modal.present();
@@ -432,7 +463,10 @@ export class InicioPage implements OnInit {
     });
     modal.onDidDismiss().then(() => {
       this.usuarioActual = this.authService.usuarioActual;
-      this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
+      if (this.usuarioActual && this.usuarioActual.id) {
+        this.mascotasService.obtenerNotificaciones(this.usuarioActual.id).subscribe();
+      }
+      this.consultarDatosYEstadisticas();
       this.cdr.detectChanges();
     });
     await modal.present();
@@ -442,6 +476,28 @@ export class InicioPage implements OnInit {
     this.router.navigate(['/tabs/perfil']);
   }
 
+  // Modal de Notificaciones en PetMatch
+  async abrirNotificaciones() {
+    if (!this.authService.estaAutenticado) {
+      alert('Inicia sesión para consultar tus notificaciones.');
+      this.abrirAuthModal();
+      return;
+    }
+
+    const modal = await this.modalCtrl.create({
+      component: NotificacionesModalComponent,
+      cssClass: 'modal-notificaciones'
+    });
+    modal.onDidDismiss().then(() => {
+      if (this.usuarioActual?.id) {
+        this.mascotasService.obtenerNotificaciones(this.usuarioActual.id).subscribe();
+      }
+      this.consultarDatosYEstadisticas();
+      this.cdr.detectChanges();
+    });
+    await modal.present();
+  }
+
   // Modal Reporte / Avistamiento (¡Habilitado para todos de forma anónima!)
   async abrirReporteModal() {
     const modal = await this.modalCtrl.create({
@@ -449,6 +505,7 @@ export class InicioPage implements OnInit {
       cssClass: 'modal-reporte'
     });
     modal.onDidDismiss().then(() => {
+      this.consultarDatosYEstadisticas();
       this.cdr.detectChanges();
     });
     await modal.present();

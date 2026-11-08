@@ -18,6 +18,12 @@
           <ion-icon name="search-outline"></ion-icon>
         </button>
 
+        <!-- Botón de Notificaciones -->
+        <button *ngIf="authService.estaAutenticado" class="icon-circle notif-bell-btn" (click)="abrirNotificaciones()" title="Notificaciones de PetMatch" style="position: relative;">
+          <ion-icon name="notifications-outline"></ion-icon>
+          <span *ngIf="conteoNotificacionesNoLeidas > 0" class="header-notif-badge">{{ conteoNotificacionesNoLeidas }}</span>
+        </button>
+
         <!-- Botón de Iniciar Sesión o Avatar de Usuario Activo con opción de Cerrar Sesión -->
         <ng-container *ngIf="authService.estaAutenticado; else noAuth">
           <div class="user-header-group">

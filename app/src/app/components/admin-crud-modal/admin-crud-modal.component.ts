@@ -409,7 +409,8 @@ export class AdminCrudModalComponent implements OnInit {
 
   constructor(
     private modalCtrl: ModalController,
-    private mascotasService: MascotasService
+    private mascotasService: MascotasService,
+    public authService: AuthService
   ) {
     addIcons({ closeCircleOutline, saveOutline, trashOutline, cloudUploadOutline, imageOutline, locationOutline });
   }
@@ -520,13 +521,56 @@ export class AdminCrudModalComponent implements OnInit {
         }
       });
     } else {
-      this.mascotasService.agregarMascota(payload).subscribe(() => {
-        let msg = 'Mascota registrada con éxito en TablePlus / MySQL';
-        if (payload.tipo_caso === 'maltrato') {
-          msg = '¡Caso de presunto maltrato registrado con éxito! Pasa a evaluación administrativa.\n\nRecuerda los canales oficiales de orientación:\n• Línea 123 (Emergencias)\n• Línea 122 GELMA (Fiscalía General)\n• Inspección de Policía de Protección Animal';
+      // 1. Verificar si ya existe una mascota coincidente registrada (detección inteligente)
+      this.mascotasService.verificarCoincidencia(payload).subscribe(resCoinc => {
+        if (resCoinc && resCoinc.coincidencia && resCoinc.mascota_existente) {
+          const match = resCoinc.mascota_existente;
+          const motivosStr = resCoinc.motivos && resCoinc.motivos.length > 0 ? resCoinc.motivos.join('\n• ') : 'Características coincidentes';
+          const confirmar = confirm(
+            `⚠️ ¡POSIBLE MASCOTA YA REGISTRADA DETECTADA!\n\n` +
+            `Hemos identificado que esta mascota posiblemente ya está registrada en PetMatch:\n\n` +
+            `• Nombre: ${match.nombre}\n` +
+            `• Especie: ${match.especie} (${match.raza || 'Sin raza registrada'})\n` +
+            `• Ubicación anterior: ${match.ubicacion}\n` +
+            `• Criterios de coincidencia:\n• ${motivosStr}\n\n` +
+            `¿Confirmas que se trata de la misma mascota?\n\n` +
+            `[Aceptar] = Sí, es la misma mascota (Se actualizará su ubicación y se notificará al usuario que la registró originalmente sin duplicar registros).\n` +
+            `[Cancelar] = No, es una mascota diferente (Se creará como un registro nuevo independiente).`
+          );
+
+          if (confirmar) {
+            // Confirmado: actualizar registro existente sin crear duplicado
+            const updaterId = this.authService.usuarioActual?.id;
+            this.mascotasService.actualizarUbicacionMascota({
+              animal_id: match.id,
+              nueva_ubicacion: payload.ubicacion || 'Ubicación actualizada',
+              lat: payload.lat,
+              lng: payload.lng,
+              usuario_id: updaterId,
+              observacion: `Ubicación actualizada por reporte de usuario: ${payload.descripcion || ''}`,
+              imagen: payload.imagen,
+              tipo_reporte: payload.tipo_caso
+            }).subscribe((resUpd: any) => {
+              if (resUpd && resUpd.exito) {
+                alert(`¡Ubicación actualizada correctamente!\n\nSe ha actualizado la ubicación actual de ${match.nombre} a "${payload.ubicacion}" y se ha enviado una notificación a la persona que realizó el registro original.`);
+                this.modalCtrl.dismiss({ reload: true });
+              } else {
+                alert('Error al actualizar la ubicación: ' + (resUpd?.mensaje || 'Error desconocido'));
+              }
+            });
+            return;
+          }
         }
-        alert(msg);
-        this.modalCtrl.dismiss({ reload: true });
+
+        // Si no hay coincidencia confiable o el usuario confirma que es un animal diferente: registrar nueva
+        this.mascotasService.agregarMascota(payload).subscribe(() => {
+          let msg = 'Mascota registrada con éxito en TablePlus / MySQL';
+          if (payload.tipo_caso === 'maltrato') {
+            msg = '¡Caso de presunto maltrato registrado con éxito! Pasa a evaluación administrativa.\n\nRecuerda los canales oficiales de orientación:\n• Línea 123 (Emergencias)\n• Línea 122 GELMA (Fiscalía General)\n• Inspección de Policía de Protección Animal';
+          }
+          alert(msg);
+          this.modalCtrl.dismiss({ reload: true });
+        });
       });
     }
   }

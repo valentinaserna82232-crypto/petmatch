@@ -1,10 +1,12 @@
-import { Component, ChangeDetectorRef } from '@angular/core';
+import { Component, ChangeDetectorRef, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ModalController, IonHeader, IonToolbar, IonTitle, IonContent, IonIcon } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { shieldCheckmarkOutline, logInOutline, logOutOutline, chevronForwardOutline, keySharp, personCircleSharp, callOutline, locationOutline, createOutline, saveOutline, closeCircleOutline } from 'ionicons/icons';
+import { shieldCheckmarkOutline, logInOutline, logOutOutline, chevronForwardOutline, keySharp, personCircleSharp, callOutline, locationOutline, createOutline, saveOutline, closeCircleOutline, notificationsOutline } from 'ionicons/icons';
 import { AuthService } from '../services/auth.service';
+import { MascotasService } from '../services/mascotas.service';
 import { AuthModalComponent } from '../components/auth-modal/auth-modal.component';
+import { NotificacionesModalComponent } from '../components/notificaciones-modal/notificaciones-modal.component';
 import { FormsModule } from '@angular/forms';
 
 @Component({
@@ -14,22 +16,48 @@ import { FormsModule } from '@angular/forms';
   standalone: true,
   imports: [CommonModule, FormsModule, IonHeader, IonToolbar, IonTitle, IonContent, IonIcon]
 })
-export class PerfilPage {
+export class PerfilPage implements OnInit {
 
   modoEdicion = false;
   usuarioEditado: any = {};
   guardando = false;
+  noLeidas = 0;
 
   constructor(
     public authService: AuthService,
+    private mascotasService: MascotasService,
     private modalCtrl: ModalController,
     private cdr: ChangeDetectorRef
   ) {
-    addIcons({ shieldCheckmarkOutline, logInOutline, logOutOutline, chevronForwardOutline, keySharp, personCircleSharp, callOutline, locationOutline, createOutline, saveOutline, closeCircleOutline });
+    addIcons({ shieldCheckmarkOutline, logInOutline, logOutOutline, chevronForwardOutline, keySharp, personCircleSharp, callOutline, locationOutline, createOutline, saveOutline, closeCircleOutline, notificationsOutline });
+  }
+
+  ngOnInit() {
+    this.mascotasService.conteoNoLeidas$.subscribe(count => {
+      this.noLeidas = count;
+      this.cdr.detectChanges();
+    });
   }
 
   ionViewWillEnter() {
+    if (this.authService.usuarioActual?.id) {
+      this.mascotasService.obtenerNotificaciones(this.authService.usuarioActual.id).subscribe();
+    }
     this.cdr.detectChanges();
+  }
+
+  async abrirNotificaciones() {
+    const modal = await this.modalCtrl.create({
+      component: NotificacionesModalComponent,
+      cssClass: 'modal-notificaciones'
+    });
+    modal.onDidDismiss().then(() => {
+      if (this.authService.usuarioActual?.id) {
+        this.mascotasService.obtenerNotificaciones(this.authService.usuarioActual.id).subscribe();
+      }
+      this.cdr.detectChanges();
+    });
+    await modal.present();
   }
 
   async abrirLogin() {

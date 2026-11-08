@@ -55,6 +55,38 @@ export interface Mascota {
   dias_busqueda?: number;
   dias_restantes?: number;
   historial?: HistorialEstado[];
+  historial_ubicaciones?: HistorialUbicacion[];
+}
+
+export interface HistorialUbicacion {
+  id: number;
+  animal_id: number;
+  usuario_id?: number | null;
+  ubicacion_anterior?: string;
+  ubicacion_nueva: string;
+  lat_anterior?: number;
+  lng_anterior?: number;
+  lat_nueva?: number;
+  lng_nueva?: number;
+  observacion?: string;
+  fecha_hora: string;
+  reportado_por?: string;
+}
+
+export interface Notificacion {
+  id: number;
+  usuario_id: number;
+  animal_id?: number | null;
+  tipo: string;
+  titulo: string;
+  mensaje: string;
+  ubicacion_nueva?: string;
+  fecha_hora: string;
+  leida: boolean;
+  datos_extra?: any;
+  nombre_mascota?: string;
+  foto_mascota?: string;
+  especie_mascota?: string;
 }
 
 export interface Avistamiento {
@@ -111,6 +143,7 @@ export class MascotasService {
   private apiAvistamientosUrl = this.getBaseUrl() + '/petmatch/api/avistamientos.php';
   private apiUploadUrl = this.getBaseUrl() + '/petmatch/api/upload.php';
   private apiEstadisticasUrl = this.getBaseUrl() + '/petmatch/api/estadisticas.php';
+  private apiNotificacionesUrl = this.getBaseUrl() + '/petmatch/api/notificaciones.php';
 
   private mascotasSubject = new BehaviorSubject<Mascota[]>([]);
   public mascotas$: Observable<Mascota[]> = this.mascotasSubject.asObservable();
@@ -120,6 +153,12 @@ export class MascotasService {
 
   private estadisticasSubject = new BehaviorSubject<Estadisticas | null>(this.loadCachedStats());
   public estadisticas$: Observable<Estadisticas | null> = this.estadisticasSubject.asObservable();
+
+  private notificacionesSubject = new BehaviorSubject<Notificacion[]>([]);
+  public notificaciones$: Observable<Notificacion[]> = this.notificacionesSubject.asObservable();
+
+  private conteoNoLeidasSubject = new BehaviorSubject<number>(0);
+  public conteoNoLeidas$: Observable<number> = this.conteoNoLeidasSubject.asObservable();
 
   private loadCachedStats(): Estadisticas | null {
     try {
@@ -289,6 +328,7 @@ export class MascotasService {
     return this.http.post<any>(this.apiMascotasUrl, mascota).pipe(
       tap(() => {
         this.cargarMascotas();
+        this.cargarEstadisticas().subscribe();
       }),
       catchError(err => {
         console.warn('API offline. Guardando nueva mascota localmente.', err);
@@ -301,6 +341,85 @@ export class MascotasService {
         this.saveLocalMascotas(updated);
         this.mascotasSubject.next(updated); // Emit event
         return of({ exito: true, mensaje: 'Mascota guardada en modo offline', id: nueva.id });
+      })
+    );
+  }
+
+  // --- DETECCIÓN DE COINCIDENCIAS Y ACTUALIZACIÓN DE UBICACIÓN ---
+
+  public verificarCoincidencia(datos: any): Observable<{ coincidencia: boolean; confianza: number; mascota_existente?: any; motivos?: string[]; mensaje?: string }> {
+    return this.http.post<any>(`${this.apiMascotasUrl}?action=verificar_coincidencia`, datos).pipe(
+      catchError(err => {
+        console.warn('Error al verificar coincidencia en backend:', err);
+        return of({ coincidencia: false, confianza: 0 });
+      })
+    );
+  }
+
+  public actualizarUbicacionMascota(payload: {
+    animal_id: number;
+    nueva_ubicacion: string;
+    lat?: number;
+    lng?: number;
+    usuario_id?: number | null;
+    observacion?: string;
+    tipo_reporte?: string;
+    es_anonimo?: boolean;
+    imagen?: string;
+  }): Observable<any> {
+    return this.http.post<any>(`${this.apiMascotasUrl}?action=actualizar_ubicacion_existente`, payload).pipe(
+      tap(() => {
+        this.cargarMascotas();
+        this.cargarAvistamientos();
+        this.cargarEstadisticas().subscribe();
+        if (payload.usuario_id) {
+          this.obtenerNotificaciones(payload.usuario_id).subscribe();
+        }
+      }),
+      catchError(err => {
+        console.error('Error al actualizar ubicación de mascota:', err);
+        return of({ exito: false, mensaje: err.error?.mensaje || 'Error al actualizar ubicación' });
+      })
+    );
+  }
+
+  // --- SISTEMA DE NOTIFICACIONES ---
+
+  public obtenerNotificaciones(usuarioId: number): Observable<{ exito: boolean; notificaciones: Notificacion[]; no_leidas: number }> {
+    return this.http.get<{ exito: boolean; notificaciones: Notificacion[]; no_leidas: number }>(`${this.apiNotificacionesUrl}?usuario_id=${usuarioId}`).pipe(
+      tap(res => {
+        if (res && res.exito && Array.isArray(res.notificaciones)) {
+          this.notificacionesSubject.next(res.notificaciones);
+          this.conteoNoLeidasSubject.next(res.no_leidas || 0);
+        }
+      }),
+      catchError(err => {
+        console.warn('Error al obtener notificaciones:', err);
+        return of({ exito: true, notificaciones: [], no_leidas: 0 });
+      })
+    );
+  }
+
+  public marcarNotificacionLeida(id?: number, usuarioId?: number): Observable<any> {
+    return this.http.post<any>(`${this.apiNotificacionesUrl}?action=marcar_leida`, { id, usuario_id: usuarioId }).pipe(
+      tap(() => {
+        if (usuarioId) {
+          this.obtenerNotificaciones(usuarioId).subscribe();
+        }
+      }),
+      catchError(err => {
+        console.warn('Error al marcar notificación como leída:', err);
+        return of({ exito: false });
+      })
+    );
+  }
+
+  public eliminarNotificacion(id: number, usuarioId?: number): Observable<any> {
+    return this.http.post<any>(`${this.apiNotificacionesUrl}?action=eliminar`, { id }).pipe(
+      tap(() => {
+        if (usuarioId) {
+          this.obtenerNotificaciones(usuarioId).subscribe();
+        }
       })
     );
   }
@@ -323,7 +442,10 @@ export class MascotasService {
     const userId = this.getUsuarioActualId();
     const payload = { ...mascota, id, usuario_solicitante_id: userId };
     return this.http.put<any>(this.apiMascotasUrl, payload).pipe(
-      tap(() => this.cargarMascotas()),
+      tap(() => {
+        this.cargarMascotas();
+        this.cargarEstadisticas().subscribe();
+      }),
       catchError(err => {
         console.error('Error al actualizar mascota:', err);
         const msg = err.error?.mensaje || err.message || 'Error desconocido';
@@ -336,7 +458,10 @@ export class MascotasService {
   public eliminarMascota(id: number): Observable<any> {
     const userId = this.getUsuarioActualId();
     return this.http.delete<any>(`${this.apiMascotasUrl}?id=${id}&usuario_solicitante_id=${userId}`).pipe(
-      tap(() => this.cargarMascotas()),
+      tap(() => {
+        this.cargarMascotas();
+        this.cargarEstadisticas().subscribe();
+      }),
       catchError(err => {
         console.error('Error del servidor al eliminar:', err);
         const msg = err.error?.mensaje || err.message || 'Error desconocido';
@@ -383,7 +508,11 @@ export class MascotasService {
 
   public crearAvistamiento(avistamiento: Avistamiento): Observable<any> {
     return this.http.post<any>(this.apiAvistamientosUrl, avistamiento).pipe(
-      tap(() => this.cargarAvistamientos()),
+      tap(() => {
+        this.cargarAvistamientos();
+        this.cargarMascotas();
+        this.cargarEstadisticas().subscribe();
+      }),
       catchError(err => {
         console.warn('API offline. Guardando avistamiento localmente.', err);
         const saved = localStorage.getItem('petmatch_avistamientos');
@@ -399,7 +528,11 @@ export class MascotasService {
 
   public eliminarAvistamiento(id: number): Observable<any> {
     return this.http.request<any>('delete', this.apiAvistamientosUrl, { body: { id } }).pipe(
-      tap(() => this.cargarAvistamientos()),
+      tap(() => {
+        this.cargarAvistamientos();
+        this.cargarMascotas();
+        this.cargarEstadisticas().subscribe();
+      }),
       catchError(err => {
         console.warn('API offline. Eliminando avistamiento localmente.', err);
         const saved = localStorage.getItem('petmatch_avistamientos');
