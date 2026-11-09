@@ -360,14 +360,66 @@ switch ($method) {
             $observacion = isset($input['observacion']) ? trim((string)$input['observacion']) : 'Actualización de ubicación por reporte comunitario';
             $nueva_foto = isset($input['imagen']) ? trim((string)$input['imagen']) : (isset($input['foto']) ? trim((string)$input['foto']) : '');
 
+            // Auto-crear tablas requeridas si no existen (evita error fatal si no se ejecutó migracion_mejoras.php)
+            $conexion->query("CREATE TABLE IF NOT EXISTS `historial_ubicaciones_animal` (
+              `id` INT(11) NOT NULL AUTO_INCREMENT,
+              `animal_id` INT(11) NOT NULL,
+              `usuario_id` INT(11) DEFAULT NULL,
+              `ubicacion_anterior` VARCHAR(255) DEFAULT NULL,
+              `ubicacion_nueva` VARCHAR(255) NOT NULL,
+              `lat_anterior` DECIMAL(10,8) DEFAULT NULL,
+              `lng_anterior` DECIMAL(11,8) DEFAULT NULL,
+              `lat_nueva` DECIMAL(10,8) DEFAULT NULL,
+              `lng_nueva` DECIMAL(11,8) DEFAULT NULL,
+              `observacion` TEXT DEFAULT NULL,
+              `fecha_hora` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              PRIMARY KEY (`id`),
+              KEY `animal_id` (`animal_id`),
+              KEY `usuario_id` (`usuario_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+
+            $conexion->query("CREATE TABLE IF NOT EXISTS `notificaciones` (
+              `id` INT(11) NOT NULL AUTO_INCREMENT,
+              `usuario_id` INT(11) NOT NULL,
+              `animal_id` INT(11) DEFAULT NULL,
+              `tipo` VARCHAR(50) NOT NULL DEFAULT 'ubicacion_actualizada',
+              `titulo` VARCHAR(150) NOT NULL,
+              `mensaje` TEXT NOT NULL,
+              `ubicacion_nueva` VARCHAR(255) DEFAULT NULL,
+              `fecha_hora` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              `leida` TINYINT(1) NOT NULL DEFAULT 0,
+              `datos_extra` TEXT DEFAULT NULL,
+              PRIMARY KEY (`id`),
+              KEY `usuario_id` (`usuario_id`),
+              KEY `animal_id` (`animal_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+
+            // Asegurar que las columnas lat/lng existan en avistamientos
+            @$conexion->query("ALTER TABLE avistamientos ADD COLUMN IF NOT EXISTS lat DECIMAL(10,8) NULL");
+            @$conexion->query("ALTER TABLE avistamientos ADD COLUMN IF NOT EXISTS lng DECIMAL(11,8) NULL");
+
             if ($animal_id <= 0 || empty($nueva_ubicacion)) {
                 http_response_code(400);
                 echo json_encode(["exito" => false, "mensaje" => "Se requiere el ID de la mascota y la nueva ubicación."]);
                 exit();
             }
 
+            foreach ([
+                'lat' => 'DECIMAL(10,8) NULL',
+                'lng' => 'DECIMAL(11,8) NULL'
+            ] as $columna => $tipo) {
+                $columnaExiste = $conexion->query("SHOW COLUMNS FROM animales LIKE '{$columna}'");
+                if (!$columnaExiste || $columnaExiste->num_rows === 0) {
+                    if (!$conexion->query("ALTER TABLE animales ADD COLUMN `{$columna}` {$tipo}")) {
+                        http_response_code(500);
+                        echo json_encode(["exito" => false, "mensaje" => "No fue posible preparar los campos de ubicación de la mascota."]);
+                        exit();
+                    }
+                }
+            }
+
             // Obtener animal existente
-            $stmtA = $conexion->prepare("SELECT id, nombre, usuario_id, ubicacion, lat, lng, estado, tipo_caso, descripcion, foto FROM animales WHERE id = ?");
+            $stmtA = $conexion->prepare("SELECT id, nombre, especie, usuario_id, ubicacion, lat, lng, estado, tipo_caso, descripcion, foto FROM animales WHERE id = ?");
             $stmtA->bind_param("i", $animal_id);
             $stmtA->execute();
             $animal = $stmtA->get_result()->fetch_assoc();
@@ -382,24 +434,58 @@ switch ($method) {
             $ubicacion_anterior = $animal['ubicacion'];
             $lat_anterior = $animal['lat'];
             $lng_anterior = $animal['lng'];
+            $latRecibida = isset($input['lat']) && $input['lat'] !== '' ? floatval($input['lat']) : null;
+            $lngRecibida = isset($input['lng']) && $input['lng'] !== '' ? floatval($input['lng']) : null;
+            $latRecibidaValida = isset($input['lat']) && $input['lat'] !== '';
+            $lngRecibidaValida = isset($input['lng']) && $input['lng'] !== '';
+            $cambioLat = $latRecibidaValida && ($lat_anterior === null || round((float)$lat_anterior, 8) !== round($latRecibida, 8));
+            $cambioLng = $lngRecibidaValida && ($lng_anterior === null || round((float)$lng_anterior, 8) !== round($lngRecibida, 8));
+
+            if ($ubicacion_anterior === $nueva_ubicacion && !$cambioLat && !$cambioLng) {
+                echo json_encode([
+                    "exito" => true,
+                    "sin_cambios" => true,
+                    "mensaje" => "La ubicación de la mascota ya estaba actualizada.",
+                    "animal_id" => $animal_id,
+                    "ubicacion_anterior" => $ubicacion_anterior,
+                    "ubicacion_nueva" => $ubicacion_anterior,
+                    "notificacion_enviada" => false
+                ]);
+                exit();
+            }
+
+            $lat = $latRecibidaValida ? $latRecibida : ($lat_anterior !== null ? (float)$lat_anterior : null);
+            $lng = $lngRecibidaValida ? $lngRecibida : ($lng_anterior !== null ? (float)$lng_anterior : null);
 
             // 1. Guardar en historial_ubicaciones_animal (preservar historial completo de movimientos)
             $stmtHistU = $conexion->prepare("INSERT INTO historial_ubicaciones_animal 
                 (animal_id, usuario_id, ubicacion_anterior, ubicacion_nueva, lat_anterior, lng_anterior, lat_nueva, lng_nueva, observacion) 
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmtHistU->bind_param("iissdddds", $animal_id, $usuario_id, $ubicacion_anterior, $nueva_ubicacion, $lat_anterior, $lng_anterior, $lat, $lng, $observacion);
-            $stmtHistU->execute();
-            $stmtHistU->close();
+            if ($stmtHistU) {
+                $stmtHistU->bind_param("iissdddds", $animal_id, $usuario_id, $ubicacion_anterior, $nueva_ubicacion, $lat_anterior, $lng_anterior, $lat, $lng, $observacion);
+                $stmtHistU->execute();
+                $stmtHistU->close();
+            }
 
-            // 2. Actualizar ubicación actual del registro existente en animales (y foto si viene nueva)
-            if (!empty($nueva_foto) && $nueva_foto !== 'assets/shapes.svg') {
-                $stmtUpd = $conexion->prepare("UPDATE animales SET ubicacion = ?, lat = ?, lng = ?, foto = ? WHERE id = ?");
-                $stmtUpd->bind_param("sddsi", $nueva_ubicacion, $lat, $lng, $nueva_foto, $animal_id);
-            } else {
+            // 2. Actualizar solo la ubicación del registro existente, preservando la foto y demás datos.
+            if ($latRecibidaValida && $lngRecibidaValida) {
                 $stmtUpd = $conexion->prepare("UPDATE animales SET ubicacion = ?, lat = ?, lng = ? WHERE id = ?");
                 $stmtUpd->bind_param("sddi", $nueva_ubicacion, $lat, $lng, $animal_id);
+            } elseif ($latRecibidaValida) {
+                $stmtUpd = $conexion->prepare("UPDATE animales SET ubicacion = ?, lat = ? WHERE id = ?");
+                $stmtUpd->bind_param("sdi", $nueva_ubicacion, $lat, $animal_id);
+            } elseif ($lngRecibidaValida) {
+                $stmtUpd = $conexion->prepare("UPDATE animales SET ubicacion = ?, lng = ? WHERE id = ?");
+                $stmtUpd->bind_param("sdi", $nueva_ubicacion, $lng, $animal_id);
+            } else {
+                $stmtUpd = $conexion->prepare("UPDATE animales SET ubicacion = ? WHERE id = ?");
+                $stmtUpd->bind_param("si", $nueva_ubicacion, $animal_id);
             }
-            $stmtUpd->execute();
+            if (!$stmtUpd || !$stmtUpd->execute()) {
+                http_response_code(500);
+                echo json_encode(["exito" => false, "mensaje" => "No fue posible guardar la nueva ubicación de la mascota."]);
+                exit();
+            }
             $stmtUpd->close();
 
             // Sincronizar en tabla mascotas si existe
@@ -413,9 +499,11 @@ switch ($method) {
             // 3. Registrar en historial_estados_animal como evento de movimiento
             $motivoHistEstado = "Ubicación actualizada: vista en '" . $nueva_ubicacion . "'. " . $observacion;
             $stmtHE = $conexion->prepare("INSERT INTO historial_estados_animal (animal_id, estado_anterior, estado_nuevo, usuario_id, motivo_observacion) VALUES (?, ?, ?, ?, ?)");
-            $stmtHE->bind_param("issis", $animal_id, $animal['estado'], $animal['estado'], $usuario_id, $motivoHistEstado);
-            $stmtHE->execute();
-            $stmtHE->close();
+            if ($stmtHE) {
+                $stmtHE->bind_param("issis", $animal_id, $animal['estado'], $animal['estado'], $usuario_id, $motivoHistEstado);
+                $stmtHE->execute();
+                $stmtHE->close();
+            }
 
             // 4. Registrar reporte de avistamiento asociado vinculado a este animal (sin duplicar animal)
             $tipoReporte = isset($input['tipo_reporte']) ? trim((string)$input['tipo_reporte']) : 'avistamiento';
@@ -440,35 +528,39 @@ switch ($method) {
             if ($original_usuario_id && $original_usuario_id !== $usuario_id) {
                 // Evitar notificaciones duplicadas por una misma actualización (en últimos 15 min)
                 $chkNotif = $conexion->prepare("SELECT id FROM notificaciones WHERE usuario_id = ? AND animal_id = ? AND ubicacion_nueva = ? AND fecha_hora >= DATE_SUB(NOW(), INTERVAL 15 MINUTE) LIMIT 1");
-                $chkNotif->bind_param("iis", $original_usuario_id, $animal_id, $nueva_ubicacion);
-                $chkNotif->execute();
-                $resNotif = $chkNotif->get_result();
+                if ($chkNotif) {
+                    $chkNotif->bind_param("iis", $original_usuario_id, $animal_id, $nueva_ubicacion);
+                    $chkNotif->execute();
+                    $resNotif = $chkNotif->get_result();
 
-                if (!$resNotif || $resNotif->num_rows == 0) {
-                    $titulo = "¡Actualización de ubicación de " . ($animal['nombre'] ?: 'tu mascota') . "!";
-                    $mensaje = "¡Tenemos novedades sobre una mascota que registraste! Otra persona ha actualizado su ubicación en PetMatch. Consulta el nuevo reporte para conocer dónde fue vista.";
-                    $fecha_hora_texto = date("Y-m-d H:i:s");
+                    if (!$resNotif || $resNotif->num_rows == 0) {
+                        $titulo = "¡Actualización de ubicación de " . ($animal['nombre'] ?: 'tu mascota') . "!";
+                        $mensaje = "¡Tenemos novedades sobre una mascota que registraste! Otra persona ha actualizado su ubicación en PetMatch. Consulta el nuevo reporte para conocer dónde fue vista.";
+                        $fecha_hora_texto = date("Y-m-d H:i:s");
 
-                    // Datos extra estructurados sin revelar datos personales del usuario actualizador (privacidad protegida)
-                    $datosExtra = json_encode([
-                        "animal_id" => $animal_id,
-                        "nombre_mascota" => $animal['nombre'],
-                        "ubicacion_anterior" => $ubicacion_anterior,
-                        "ubicacion_nueva" => $nueva_ubicacion,
-                        "fecha_hora" => $fecha_hora_texto,
-                        "lat" => $lat,
-                        "lng" => $lng,
-                        "observacion" => $observacion,
-                        "reportado_por" => "Miembro de la comunidad PetMatch"
-                    ]);
+                        // Datos extra estructurados sin revelar datos personales del usuario actualizador (privacidad protegida)
+                        $datosExtra = json_encode([
+                            "animal_id" => $animal_id,
+                            "nombre_mascota" => $animal['nombre'],
+                            "ubicacion_anterior" => $ubicacion_anterior,
+                            "ubicacion_nueva" => $nueva_ubicacion,
+                            "fecha_hora" => $fecha_hora_texto,
+                            "lat" => $lat,
+                            "lng" => $lng,
+                            "observacion" => $observacion,
+                            "reportado_por" => "Miembro de la comunidad PetMatch"
+                        ]);
 
-                    $stmtNotif = $conexion->prepare("INSERT INTO notificaciones (usuario_id, animal_id, tipo, titulo, mensaje, ubicacion_nueva, datos_extra) VALUES (?, ?, 'ubicacion_actualizada', ?, ?, ?, ?)");
-                    $stmtNotif->bind_param("iissss", $original_usuario_id, $animal_id, $titulo, $mensaje, $nueva_ubicacion, $datosExtra);
-                    $stmtNotif->execute();
-                    $stmtNotif->close();
-                    $notificacion_enviada = true;
+                        $stmtNotif = $conexion->prepare("INSERT INTO notificaciones (usuario_id, animal_id, tipo, titulo, mensaje, ubicacion_nueva, datos_extra) VALUES (?, ?, 'ubicacion_actualizada', ?, ?, ?, ?)");
+                        if ($stmtNotif) {
+                            $stmtNotif->bind_param("iissss", $original_usuario_id, $animal_id, $titulo, $mensaje, $nueva_ubicacion, $datosExtra);
+                            $stmtNotif->execute();
+                            $stmtNotif->close();
+                            $notificacion_enviada = true;
+                        }
+                    }
+                    $chkNotif->close();
                 }
-                $chkNotif->close();
             }
 
             echo json_encode([

@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, ChangeDetectorRef, Input, NgZone } from '@angular/core';
+import { Component, OnInit, OnDestroy, AfterViewInit, ChangeDetectorRef, ElementRef, Input, NgZone, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { 
@@ -41,7 +41,8 @@ interface MapMarker {
   standalone: true,
   imports: [CommonModule, FormsModule, IonHeader, IonToolbar, IonTitle, IonContent, IonButton, IonButtons, IonIcon]
 })
-export class MapaPage implements OnInit, OnDestroy {
+export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
+  @ViewChild('mapContainer') mapContainer: ElementRef<HTMLDivElement> | undefined;
   map: L.Map | undefined;
   markerClusterGroup: L.LayerGroup | undefined;
   userMarker: L.Marker | undefined;
@@ -83,12 +84,24 @@ export class MapaPage implements OnInit, OnDestroy {
     });
   }
 
+  ngAfterViewInit() {
+    // ionViewDidEnter no se dispara cuando el componente se abre como modal.
+    // En modo selección (modal), inicializamos el mapa después de que el DOM esté listo.
+    if (this.modoSeleccion) {
+      setTimeout(() => {
+        if (!this.map) {
+          this.initMap();
+        }
+        this.map?.invalidateSize();
+      }, 300);
+    }
+  }
+
   ionViewDidEnter() {
     if (!this.map) {
       this.initMap();
-    } else {
-      this.map.invalidateSize();
     }
+    requestAnimationFrame(() => this.map?.invalidateSize());
     this.locateUser();
   }
 
@@ -168,6 +181,9 @@ export class MapaPage implements OnInit, OnDestroy {
   }
 
   initMap() {
+    const mapElement = this.mapContainer?.nativeElement;
+    if (!mapElement || this.map) return;
+
     let initialLat = 6.1551;
     let initialLng = -75.3737;
     let initialZoom = 13;
@@ -178,7 +194,7 @@ export class MapaPage implements OnInit, OnDestroy {
       initialZoom = 15;
     }
 
-    this.map = L.map('map-container').setView([initialLat, initialLng], initialZoom);
+    this.map = L.map(mapElement).setView([initialLat, initialLng], initialZoom);
     
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'

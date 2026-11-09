@@ -1,4 +1,4 @@
-import { Component, ElementRef, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, inject, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ModalController, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent } from '@ionic/angular';
@@ -433,6 +433,7 @@ import { AuthService } from '../../services/auth.service';
   `]
 })
 export class ReporteModalComponent {
+  private cdr = inject(ChangeDetectorRef);
   tipoReporte: 'encontrado' | 'perdido' | 'presunto_abandono' | 'maltrato' = 'encontrado';
   nombre_animal = '';
   especie = 'Perro';
@@ -627,6 +628,8 @@ export class ReporteModalComponent {
     if (data && data.lat !== undefined && data.lng !== undefined) {
       this.lat = data.lat;
       this.lng = data.lng;
+      this.ubicacion = `Ubicación en el mapa (${this.lat!.toFixed(4)}, ${this.lng!.toFixed(4)})`;
+      this.cdr.detectChanges();
       
       // Intentar obtener dirección aproximada
       try {
@@ -643,6 +646,7 @@ export class ReporteModalComponent {
         console.warn('No se pudo obtener dirección:', e);
         this.ubicacion = `Ubicación en el mapa (${this.lat!.toFixed(4)}, ${this.lng!.toFixed(4)})`;
       }
+      this.cdr.detectChanges();
     }
   }
 }
