@@ -395,8 +395,15 @@ switch ($method) {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
 
             // Asegurar que las columnas lat/lng existan en avistamientos
-            @$conexion->query("ALTER TABLE avistamientos ADD COLUMN IF NOT EXISTS lat DECIMAL(10,8) NULL");
-            @$conexion->query("ALTER TABLE avistamientos ADD COLUMN IF NOT EXISTS lng DECIMAL(11,8) NULL");
+            foreach ([
+                'lat' => 'DECIMAL(10,8) NULL',
+                'lng' => 'DECIMAL(11,8) NULL'
+            ] as $columna => $tipo) {
+                $columnaExiste = $conexion->query("SHOW COLUMNS FROM avistamientos LIKE '{$columna}'");
+                if (!$columnaExiste || $columnaExiste->num_rows === 0) {
+                    $conexion->query("ALTER TABLE avistamientos ADD COLUMN `{$columna}` {$tipo}");
+                }
+            }
 
             if ($animal_id <= 0 || empty($nueva_ubicacion)) {
                 http_response_code(400);

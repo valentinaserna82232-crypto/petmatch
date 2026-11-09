@@ -378,7 +378,9 @@ export class MascotasService {
       }),
       catchError(err => {
         console.error('Error al actualizar ubicación de mascota:', err);
-        return of({ exito: false, mensaje: err.error?.mensaje || 'Error al actualizar ubicación' });
+        const backendError = err.error;
+        const mensaje = backendError?.mensaje || backendError?.error || backendError?.detalle;
+        return of({ exito: false, mensaje: mensaje || 'Error al actualizar ubicación' });
       })
     );
   }

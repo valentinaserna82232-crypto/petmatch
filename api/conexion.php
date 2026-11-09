@@ -17,33 +17,54 @@ $database = "defaultdb";
 
 $ca = __DIR__ . "/ca.pem";
 
-$conexion = mysqli_init();
+$conexion = null;
+$connectError = '';
+$connected = false;
 
-mysqli_ssl_set(
-    $conexion,
-    NULL,
-    NULL,
-    $ca,
-    NULL,
-    NULL
-);
+for ($attempt = 0; $attempt < 3; $attempt++) {
+    $conexion = mysqli_init();
 
-if (!$conexion->real_connect(
-    $host,
-    $user,
-    $password,
-    $database,
-    $port,
-    NULL,
-    MYSQLI_CLIENT_SSL
-)) {
+    mysqli_ssl_set(
+        $conexion,
+        NULL,
+        NULL,
+        $ca,
+        NULL,
+        NULL
+    );
+
+    try {
+        $connected = $conexion->real_connect(
+            $host,
+            $user,
+            $password,
+            $database,
+            $port,
+            NULL,
+            MYSQLI_CLIENT_SSL
+        );
+        $connectError = $connected ? '' : ($conexion->connect_error ?: 'Error de conexión desconocido');
+    } catch (mysqli_sql_exception $e) {
+        $connectError = $e->getMessage();
+    }
+
+    if ($connected) {
+        break;
+    }
+
+    if ($attempt < 2) {
+        usleep(250000);
+    }
+}
+
+if (!$connected) {
     http_response_code(500);
     header("Content-Type: application/json; charset=UTF-8");
 
     echo json_encode([
         "exito" => false,
         "error" => "No se pudo conectar a Aiven",
-        "detalle" => $conexion->connect_error
+        "detalle" => $connectError
     ]);
 
     exit();
