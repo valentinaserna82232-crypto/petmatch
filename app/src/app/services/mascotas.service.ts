@@ -335,13 +335,8 @@ export class MascotasService {
 
   // --- DETECCIÓN DE COINCIDENCIAS Y ACTUALIZACIÓN DE UBICACIÓN ---
 
-  public verificarCoincidencia(datos: any): Observable<{ coincidencia: boolean; confianza: number; mascota_existente?: any; motivos?: string[]; mensaje?: string }> {
-    return this.http.post<any>(`${this.apiMascotasUrl}?action=verificar_coincidencia`, datos).pipe(
-      catchError(err => {
-        console.warn('Error al verificar coincidencia en backend:', err);
-        return of({ coincidencia: false, confianza: 0 });
-      })
-    );
+  public verificarCoincidencia(datos: any): Observable<{ exito?: boolean; coincidencia: boolean; confianza: number; mascota_existente?: any; motivos?: string[]; mensaje?: string }> {
+    return this.http.post<any>(`${this.apiMascotasUrl}?action=verificar_coincidencia`, datos);
   }
 
   public actualizarUbicacionMascota(payload: {

@@ -1,7 +1,7 @@
 import { Component, Input, OnInit, ElementRef, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ModalController, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent } from '@ionic/angular';
+import { AlertController, ModalController, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { closeCircleOutline, saveOutline, trashOutline, cloudUploadOutline, imageOutline, locationOutline } from 'ionicons/icons';
 import { Mascota, MascotasService } from '../../services/mascotas.service';
@@ -409,6 +409,7 @@ export class AdminCrudModalComponent implements OnInit {
 
   constructor(
     private modalCtrl: ModalController,
+    private alertCtrl: AlertController,
     private mascotasService: MascotasService,
     public authService: AuthService
   ) {
@@ -522,57 +523,107 @@ export class AdminCrudModalComponent implements OnInit {
       });
     } else {
       // 1. Verificar si ya existe una mascota coincidente registrada (detección inteligente)
-      this.mascotasService.verificarCoincidencia(payload).subscribe(resCoinc => {
-        if (resCoinc && resCoinc.coincidencia && resCoinc.mascota_existente) {
-          const match = resCoinc.mascota_existente;
-          const motivosStr = resCoinc.motivos && resCoinc.motivos.length > 0 ? resCoinc.motivos.join('\n• ') : 'Características coincidentes';
-          const confirmar = confirm(
-            `⚠️ ¡POSIBLE MASCOTA YA REGISTRADA DETECTADA!\n\n` +
-            `Hemos identificado que esta mascota posiblemente ya está registrada en PetMatch:\n\n` +
-            `• Nombre: ${match.nombre}\n` +
-            `• Especie: ${match.especie} (${match.raza || 'Sin raza registrada'})\n` +
-            `• Ubicación anterior: ${match.ubicacion}\n` +
-            `• Criterios de coincidencia:\n• ${motivosStr}\n\n` +
-            `¿Confirmas que se trata de la misma mascota?\n\n` +
-            `[Aceptar] = Sí, es la misma mascota (Se actualizará su ubicación y se notificará al usuario que la registró originalmente sin duplicar registros).\n` +
-            `[Cancelar] = No, es una mascota diferente (Se creará como un registro nuevo independiente).`
-          );
-
-          if (confirmar) {
-            // Confirmado: actualizar registro existente sin crear duplicado
-            const updaterId = this.authService.usuarioActual?.id;
-            this.mascotasService.actualizarUbicacionMascota({
-              animal_id: match.id,
-              nueva_ubicacion: payload.ubicacion || 'Ubicación actualizada',
-              lat: payload.lat,
-              lng: payload.lng,
-              usuario_id: updaterId,
-              observacion: `Ubicación actualizada por reporte de usuario: ${payload.descripcion || ''}`,
-              imagen: payload.imagen,
-              tipo_reporte: payload.tipo_caso
-            }).subscribe((resUpd: any) => {
-              if (resUpd && resUpd.exito) {
-                alert(`¡Ubicación actualizada correctamente!\n\nSe ha actualizado la ubicación actual de ${match.nombre} a "${payload.ubicacion}" y se ha enviado una notificación a la persona que realizó el registro original.`);
-                this.modalCtrl.dismiss({ reload: true });
-              } else {
-                alert('Error al actualizar la ubicación: ' + (resUpd?.mensaje || 'Error desconocido'));
-              }
-            });
+      this.mascotasService.verificarCoincidencia(payload).subscribe({
+        next: async resCoinc => {
+          if (resCoinc?.exito !== true) {
+            alert('No fue posible comprobar si la mascota ya está registrada. Inténtalo nuevamente.');
             return;
           }
-        }
 
-        // Si no hay coincidencia confiable o el usuario confirma que es un animal diferente: registrar nueva
-        this.mascotasService.agregarMascota(payload).subscribe(() => {
-          let msg = 'Mascota registrada con éxito en TablePlus / MySQL';
-          if (payload.tipo_caso === 'maltrato') {
-            msg = '¡Caso de presunto maltrato registrado con éxito! Pasa a evaluación administrativa.\n\nRecuerda los canales oficiales de orientación:\n• Línea 123 (Emergencias)\n• Línea 122 GELMA (Fiscalía General)\n• Inspección de Policía de Protección Animal';
+          if (resCoinc.coincidencia && resCoinc.mascota_existente) {
+            const match = resCoinc.mascota_existente;
+            const decision = await this.confirmarCoincidencia(match);
+
+            if (decision === 'misma' && payload.tipo_caso === 'adopcion_directa') {
+              alert('La mascota ya se encuentra registrada. No se creó una nueva publicación de adopción.');
+              return;
+            }
+
+            if (decision === 'misma') {
+              const updaterId = this.authService.usuarioActual?.id;
+              this.mascotasService.actualizarUbicacionMascota({
+                animal_id: match.id,
+                nueva_ubicacion: payload.ubicacion || 'Ubicación actualizada',
+                lat: payload.lat,
+                lng: payload.lng,
+                usuario_id: updaterId,
+                observacion: `Ubicación actualizada por reporte de usuario: ${payload.descripcion || ''}`,
+                imagen: payload.imagen,
+                tipo_reporte: payload.tipo_caso
+              }).subscribe((resUpd: any) => {
+                if (resUpd && resUpd.exito) {
+                  alert(resUpd.ubicacion_actualizada
+                    ? `Se registró el nuevo reporte de ${match.nombre} y se actualizó su ubicación.`
+                    : `Se registró el nuevo reporte de ${match.nombre}. La ubicación no cambió.`);
+                  this.modalCtrl.dismiss({ reload: true });
+                } else {
+                  alert('Error al actualizar la ubicación: ' + (resUpd?.mensaje || 'Error desconocido'));
+                }
+              });
+              return;
+            }
+
+            if (decision !== 'diferente') {
+              return;
+            }
           }
-          alert(msg);
-          this.modalCtrl.dismiss({ reload: true });
-        });
+
+          // Solo una mascota diferente confirmada puede crear un registro independiente.
+          this.mascotasService.agregarMascota(payload).subscribe(() => {
+            let msg = 'Mascota registrada con éxito en TablePlus / MySQL';
+            if (payload.tipo_caso === 'maltrato') {
+              msg = '¡Caso de presunto maltrato registrado con éxito! Pasa a evaluación administrativa.\n\nRecuerda los canales oficiales de orientación:\n• Línea 123 (Emergencias)\n• Línea 122 GELMA (Fiscalía General)\n• Inspección de Policía de Protección Animal';
+            }
+            alert(msg);
+            this.modalCtrl.dismiss({ reload: true });
+          });
+        },
+        error: () => alert('No fue posible comprobar si la mascota ya está registrada. Inténtalo nuevamente.')
       });
     }
+  }
+
+  private async confirmarCoincidencia(match: {
+    nombre?: string;
+    especie?: string;
+    raza?: string;
+    sexo?: string;
+    genero?: string;
+    estado?: string;
+    ubicacion?: string;
+    imagen?: string;
+    foto?: string;
+  }): Promise<'misma' | 'diferente' | undefined> {
+    const escaparHtml = (value: string | undefined) => (value || 'No especificado').replace(/[&<>"']/g, char => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    }[char] as string));
+    const foto = match.imagen || match.foto || '';
+    const fotoSegura = /^(https?:\/\/|\/|assets\/)/i.test(foto) ? escaparHtml(foto) : '';
+    const detalles = [
+      `<strong>${escaparHtml(match.nombre)}</strong>`,
+      `${escaparHtml(match.especie)} · ${escaparHtml(match.raza)}`,
+      `Sexo: ${escaparHtml(match.sexo || match.genero)}`,
+      `Estado: ${escaparHtml(match.estado)}`,
+      `Ubicación: ${escaparHtml(match.ubicacion)}`
+    ].join('<br>');
+    const fotoHtml = fotoSegura
+      ? `<img src="${fotoSegura}" alt="Foto de la posible mascota coincidente" style="display:block;width:100%;max-height:180px;object-fit:cover;border-radius:12px;margin-bottom:12px;">`
+      : '';
+    const alert = await this.alertCtrl.create({
+      header: 'Posible mascota registrada',
+      message: `${fotoHtml}<div style="text-align:left">${detalles}</div><p>Encontramos esta mascota registrada en PetMatch. ¿Es la misma o se trata de otro animal?</p>`,
+      buttons: [
+        { text: 'Sí, es la misma mascota', role: 'misma' },
+        { text: 'No, es otra mascota. Continuar publicando', role: 'diferente' }
+      ]
+    });
+    await alert.present();
+    const { role } = await alert.onDidDismiss();
+    return role === 'misma' || role === 'diferente' ? role : undefined;
   }
 
   eliminar() {

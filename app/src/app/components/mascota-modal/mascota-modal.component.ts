@@ -11,6 +11,7 @@ import {
   heartOutline, 
   chatbubbleEllipsesOutline, 
   callOutline, 
+  logoWhatsapp,
   heartSharp, 
   timeOutline, 
   alertCircleOutline, 
@@ -172,8 +173,8 @@ import { RevisionCasoModalComponent } from '../revision-caso-modal/revision-caso
             <p *ngIf="!mascota.responsable_contacto">Usuario de la comunidad</p>
           </div>
           <div class="owner-actions" *ngIf="mascota.responsable_contacto">
-            <a class="action-btn call" [href]="'tel:' + mascota.responsable_contacto" title="Llamar al responsable">
-              <ion-icon name="call-outline"></ion-icon>
+            <a class="action-btn call" [href]="getWhatsAppUrl()" target="_blank" rel="noopener noreferrer" title="Contactar por WhatsApp">
+              <ion-icon name="logo-whatsapp"></ion-icon>
             </a>
           </div>
         </div>
@@ -691,6 +692,7 @@ export class MascotaModalComponent implements OnInit {
       heartOutline, 
       chatbubbleEllipsesOutline, 
       callOutline, 
+      logoWhatsapp,
       heartSharp, 
       timeOutline, 
       alertCircleOutline, 
@@ -800,6 +802,22 @@ export class MascotaModalComponent implements OnInit {
 
   cerrar() {
     this.modalCtrl.dismiss();
+  }
+
+  getWhatsAppUrl(): string {
+    let phone = (this.mascota.responsable_contacto || '').replace(/[\s\-\(\)\.]/g, '');
+    // Eliminar prefijo + si existe para normalizar
+    if (phone.startsWith('+')) {
+      phone = phone.substring(1);
+    }
+    // Si es número colombiano (10 dígitos empezando por 3), agregar prefijo 57
+    if (/^3\d{9}$/.test(phone)) {
+      phone = '57' + phone;
+    }
+    const nombre = this.mascota.nombre || 'la mascota';
+    const tipoCaso = this.formatTipoCaso(this.mascota.tipo_caso);
+    const mensaje = `Hola, estoy consultando el reporte de ${nombre}${tipoCaso ? ' (' + tipoCaso + ')' : ''} en PetMatch. Quisiera obtener más información. ¿Podrías ayudarme, por favor?`;
+    return `https://wa.me/${phone}?text=${encodeURIComponent(mensaje)}`;
   }
 
   toggleFav() {

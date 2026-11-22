@@ -123,6 +123,7 @@ switch ($action) {
     case 'register':
         $nombre = isset($data['nombre']) ? trim($data['nombre']) : '';
         $apellido = isset($data['apellido']) ? trim($data['apellido']) : '';
+        $documento = isset($data['documento']) ? trim($data['documento']) : '';
         $correo = isset($data['correo']) ? trim($data['correo']) : '';
         $telefono = isset($data['telefono']) ? trim($data['telefono']) : '';
         $ciudad = isset($data['ciudad']) ? trim($data['ciudad']) : '';
@@ -130,13 +131,43 @@ switch ($action) {
         $rolInput = isset($data['rol']) ? trim($data['rol']) : 'usuario';
         $rolDB = 'usuario';
 
-        if (empty($nombre) || !correoValido($correo) || !contrasenaValida($contrasena)) {
-            echo json_encode(["exito" => false, "mensaje" => "Nombre, correo y contraseña válida son obligatorios"]);
+        // Validación de campos obligatorios
+        if (empty($nombre) || empty($apellido)) {
+            echo json_encode(["exito" => false, "mensaje" => "Nombre y apellido son obligatorios"]);
+            exit();
+        }
+        if (!correoValido($correo)) {
+            echo json_encode(["exito" => false, "mensaje" => "El correo electrónico no tiene un formato válido"]);
+            exit();
+        }
+        if (!contrasenaValida($contrasena)) {
+            echo json_encode(["exito" => false, "mensaje" => "La contraseña no cumple con los requisitos mínimos (8 caracteres, mayúscula, minúscula, número y carácter especial)"]);
+            exit();
+        }
+        if (empty($telefono)) {
+            echo json_encode(["exito" => false, "mensaje" => "El teléfono es obligatorio"]);
+            exit();
+        }
+        if (empty($ciudad)) {
+            echo json_encode(["exito" => false, "mensaje" => "La ciudad es obligatoria"]);
+            exit();
+        }
+
+        // Validación del documento de identidad: solo dígitos, entre 3 y 10
+        if (empty($documento) || !preg_match('/^\d{3,10}$/', $documento)) {
+            echo json_encode(["exito" => false, "mensaje" => "El documento de identidad debe contener entre 3 y 10 dígitos numéricos"]);
             exit();
         }
 
         $solicita_admin = in_array($rolInput, ['admin', 'administrador'], true) ? 1 : 0;
 
+        // Asegurar que la columna documento existe
+        $checkDocCol = $conexion->query("SHOW COLUMNS FROM usuarios LIKE 'documento'");
+        if ($checkDocCol && $checkDocCol->num_rows == 0) {
+            $conexion->query("ALTER TABLE usuarios ADD COLUMN documento VARCHAR(10) DEFAULT NULL");
+        }
+
+        // Verificar correo duplicado
         $checkStmt = $conexion->prepare("SELECT id FROM usuarios WHERE correo = ?");
         $checkStmt->bind_param("s", $correo);
         $checkStmt->execute();
@@ -147,9 +178,20 @@ switch ($action) {
         }
         $checkStmt->close();
 
+        // Verificar documento duplicado
+        $checkDocStmt = $conexion->prepare("SELECT id FROM usuarios WHERE documento = ?");
+        $checkDocStmt->bind_param("s", $documento);
+        $checkDocStmt->execute();
+        if ($checkDocStmt->get_result()->num_rows > 0) {
+            echo json_encode(["exito" => false, "mensaje" => "Ya existe una cuenta registrada con este documento de identidad"]);
+            $checkDocStmt->close();
+            exit();
+        }
+        $checkDocStmt->close();
+
         $hashContrasena = password_hash($contrasena, PASSWORD_DEFAULT);
-        $stmt = $conexion->prepare("INSERT INTO usuarios (nombre, apellido, correo, telefono, ciudad, contrasena, rol, solicita_admin) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("sssssssi", $nombre, $apellido, $correo, $telefono, $ciudad, $hashContrasena, $rolDB, $solicita_admin);
+        $stmt = $conexion->prepare("INSERT INTO usuarios (nombre, apellido, documento, correo, telefono, ciudad, contrasena, rol, solicita_admin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("ssssssssi", $nombre, $apellido, $documento, $correo, $telefono, $ciudad, $hashContrasena, $rolDB, $solicita_admin);
 
         if ($stmt->execute()) {
             $id = $stmt->insert_id;

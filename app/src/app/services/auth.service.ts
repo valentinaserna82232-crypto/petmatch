@@ -99,6 +99,7 @@ export class AuthService {
   public register(datos: {
     nombre: string;
     apellido: string;
+    documento: string;
     correo: string;
     telefono: string;
     ciudad: string;

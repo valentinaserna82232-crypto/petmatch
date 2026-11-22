@@ -48,6 +48,12 @@ import { AuthService } from '../../services/auth.service';
             </div>
           </div>
 
+          <div class="form-group">
+            <label>Documento de Identidad *</label>
+            <input type="text" [(ngModel)]="documento" (ngModelChange)="limpiarError()" placeholder="Ej: 1234567890" class="pm-input" [class.input-error]="documento && !documentoValido" maxlength="10" inputmode="numeric" />
+            <small *ngIf="documento && !documentoValido" class="field-error">{{ mensajeErrorDocumento }}</small>
+          </div>
+
           <div class="form-row">
             <div class="form-group">
               <label>Teléfono / WhatsApp *</label>
@@ -288,6 +294,7 @@ export class AuthModalComponent {
 
   nombre = '';
   apellido = '';
+  documento = '';
   correo = '';
   telefono = '';
   ciudad = '';
@@ -328,9 +335,22 @@ export class AuthModalComponent {
     return this.requisitosFaltantes.length === 0;
   }
 
+  get documentoValido(): boolean {
+    return /^\d{3,10}$/.test(this.documento);
+  }
+
+  get mensajeErrorDocumento(): string {
+    if (this.documento.length === 0) return 'El documento es obligatorio.';
+    if (/[^0-9]/.test(this.documento)) return 'El documento debe contener solo números, sin letras ni caracteres especiales.';
+    if (this.documento.length < 3) return 'El documento debe tener mínimo 3 dígitos.';
+    if (this.documento.length > 10) return 'El documento debe tener máximo 10 dígitos.';
+    return '';
+  }
+
   get formularioValido(): boolean {
     const contrasenaAceptable = this.esLogin ? this.contrasena.length > 0 : this.contrasenaValida;
-    return this.correoValido && contrasenaAceptable && (this.rolSeleccionado !== 'admin' || this.pinAdmin.trim() !== '');
+    const registroCompleto = this.esLogin ? true : this.documentoValido;
+    return this.correoValido && contrasenaAceptable && registroCompleto && (this.rolSeleccionado !== 'admin' || this.pinAdmin.trim() !== '');
   }
 
   limpiarError() {
@@ -366,10 +386,15 @@ export class AuthModalComponent {
         this.errorMensaje = 'Completa todos los campos del registro: nombre, apellido, teléfono y ciudad.';
         return;
       }
+      if (!this.documentoValido) {
+        this.errorMensaje = this.mensajeErrorDocumento || 'El documento de identidad no es válido (3 a 10 dígitos numéricos).';
+        return;
+      }
 
       this.authService.register({
         nombre: this.nombre,
         apellido: this.apellido,
+        documento: this.documento,
         correo: this.correo,
         telefono: this.telefono,
         ciudad: this.ciudad,

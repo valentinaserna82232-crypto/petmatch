@@ -39,6 +39,14 @@ function calcularCoincidenciaMascota($nuevo, $existente) {
         }
     }
 
+    // Coincidencia de color (cuando el formulario y el registro lo proporcionan)
+    $colorNuevo = strtolower(trim((string)($nuevo['color'] ?? '')));
+    $colorExist = strtolower(trim((string)($existente['color'] ?? '')));
+    if ($colorNuevo !== '' && $colorExist !== '' && $colorNuevo === $colorExist) {
+        $puntaje += 10;
+        $motivos[] = "Mismo color (" . ucfirst($colorNuevo) . ")";
+    }
+
     // Coincidencia de sexo
     if ($sexNuevo !== '' && $sexExist !== '' && (($esMacho1 && $esMacho2) || ($esHembra1 && $esHembra2))) {
         $puntaje += 10;
@@ -89,7 +97,8 @@ function calcularCoincidenciaMascota($nuevo, $existente) {
         'ojos azules', 'ojos verdes', 'rabon', 'rabona', 'sin cola', 'cola corta', 'oreja cortada',
         'orejas caidas', 'pecho blanco', 'patas blancas', 'sin collar', 'pelo crespo', 'arrugado',
         'desnutrido', 'desnutrida', 'collar rojo', 'collar azul', 'collar rosa', 'collar verde',
-        'mancha en el ojo', 'mancha negra', 'mancha cafe', 'pata delantera', 'pata trasera'
+        'mancha en el ojo', 'mancha negra', 'mancha cafe', 'pelaje negro', 'pelaje blanco',
+        'pelaje marron', 'pelaje cafe', 'pelaje gris', 'pelaje naranja', 'pata delantera', 'pata trasera'
     ];
 
     $rasgosCoincidentes = [];
