@@ -124,7 +124,9 @@ import { closeOutline, cameraOutline, alertCircleOutline } from 'ionicons/icons'
     .form-wrapper { padding: 20px; }
     .field-group { margin-bottom: 16px; }
     .field-group label { display: block; font-weight: 700; color: #344054; margin-bottom: 6px; font-size: 0.9rem; }
-    .pm-input { width: 100%; padding: 12px; border: 1px solid #D0D5DD; border-radius: 8px; font-size: 1rem; color: #1D2939; outline: none; }
+    .pm-input { width: 100%; padding: 12px; border: 1px solid #D0D5DD; border-radius: 8px; font-size: 1rem; color: #1D2939; background-color: #FFFFFF; outline: none; }
+    select.pm-input { background-color: #FFFFFF; color: #1D2939; -webkit-appearance: menulist; appearance: menulist; }
+    select.pm-input option { background-color: #FFFFFF; color: #1D2939; }
     .pm-input:focus { border-color: #00C2E8; box-shadow: 0 0 0 3px rgba(0, 194, 232, 0.1); }
     .pm-btn-primary { background: #00C2E8; color: white; border: none; padding: 14px; border-radius: 12px; font-weight: 700; font-size: 1rem; }
     .pm-btn-outline { background: white; color: #344054; border: 1px solid #D0D5DD; padding: 12px; border-radius: 8px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
