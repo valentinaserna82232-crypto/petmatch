@@ -1,5 +1,6 @@
 <?php
 header("Content-Type: application/json; charset=UTF-8");
+require_once __DIR__ . '/session_auth.php';
 include("conexion.php");
 require_once __DIR__ . '/smtp_mailer.php';
 require_once __DIR__ . '/mail_config.php';
@@ -21,24 +22,7 @@ if (!$data) {
 }
 
 $action = isset($_GET['action']) ? $_GET['action'] : (isset($data['action']) ? $data['action'] : 'login');
-$PIN_ADMIN = (string)env('ADMIN_PIN', '1234');
-$ADMIN_TOKEN_SECRET = (string)env('ADMIN_TOKEN_SECRET', hash('sha256', __FILE__ . $PIN_ADMIN));
-$ADMIN_TOKEN_TTL = 12 * 3600; // 12 horas
-
-// Genera un token firmado (HMAC) que prueba que el administrador validó su PIN en el backend
-function generarTokenAdmin($userId, $secret, $ttl) {
-    $payload = intval($userId) . '.' . (time() + $ttl);
-    return $payload . '.' . hash_hmac('sha256', $payload, $secret);
-}
-
-// Verifica firma y expiración del token de administrador
-function tokenAdminValido($token, $userId, $secret) {
-    $partes = explode('.', (string)$token);
-    if (count($partes) !== 3) return false;
-    list($id, $exp, $firma) = $partes;
-    if (intval($id) !== intval($userId) || intval($exp) < time()) return false;
-    return hash_equals(hash_hmac('sha256', $id . '.' . $exp, $secret), $firma);
-}
+$ADMIN_PIN = (string)env('ADMIN_PIN', '');
 
 $conexion->query("CREATE TABLE IF NOT EXISTS recuperacion_tokens (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -56,7 +40,12 @@ function correoValido($correo) {
 }
 
 function contrasenaValida($contrasena) {
-    return strlen($contrasena) >= 4;
+    $tieneEspecial = strpbrk($contrasena, '!@#$%^&*(),.?":{}|<>_-[]\\/') !== false;
+    return strlen($contrasena) >= 8
+        && preg_match('/[A-Z]/', $contrasena)
+        && preg_match('/[a-z]/', $contrasena)
+        && preg_match('/[0-9]/', $contrasena)
+        && $tieneEspecial;
 }
 
 switch ($action) {
@@ -91,34 +80,26 @@ switch ($action) {
                 }
                 $rolNormalizado = ($row['rol'] === 'administrador' || $row['rol'] === 'admin') ? 'admin' : 'usuario';
 
-                $tokenAdmin = null;
-                if ($rolNormalizado === 'admin') {
-                    // Una cuenta administradora NUNCA obtiene sesión de usuario normal.
-                    if (!$solicitaAccesoAdmin || $pinIngresado === '') {
-                        echo json_encode([
-                            "exito" => false,
-                            "requiere_pin" => true,
-                            "mensaje" => "Esta cuenta es de administrador. Ingresa tu PIN de seguridad para continuar."
-                        ]);
-                        $stmt->close();
-                        break;
-                    }
-                    if (!hash_equals($PIN_ADMIN, $pinIngresado)) {
-                        echo json_encode(["exito" => false, "requiere_pin" => true, "mensaje" => "PIN de seguridad Administrador incorrecto"]);
-                        $stmt->close();
-                        break;
-                    }
-                    $tokenAdmin = generarTokenAdmin($row['id'], $ADMIN_TOKEN_SECRET, $ADMIN_TOKEN_TTL);
-                } elseif ($solicitaAccesoAdmin && $pinIngresado !== '' && !hash_equals($PIN_ADMIN, $pinIngresado)) {
-                    // Comportamiento previo para cuentas normales que eligen la pestaña Administrador
-                    echo json_encode(["exito" => false, "mensaje" => "PIN de seguridad Administrador incorrecto"]);
+                if ($rolNormalizado === 'admin' && (!$solicitaAccesoAdmin || $ADMIN_PIN === '' || !hash_equals($ADMIN_PIN, $pinIngresado))) {
+                    echo json_encode([
+                        "exito" => false,
+                        "requiere_pin" => true,
+                        "mensaje" => $ADMIN_PIN === ''
+                            ? "El acceso administrador no está configurado en el servidor."
+                            : "Credenciales de administrador incorrectas."
+                    ]);
                     $stmt->close();
                     break;
                 }
 
+                session_regenerate_id(true);
+                $_SESSION['user_id'] = intval($row['id']);
+                $_SESSION['last_activity'] = time();
+                $csrfToken = petmatch_create_csrf_token();
+
                 echo json_encode([
-                    "admin_token" => $tokenAdmin,
                     "exito" => true,
+                    "csrf_token" => $csrfToken,
                     "usuario" => [
                         "id" => $row['id'],
                         "nombre" => $row['nombre'],
@@ -131,10 +112,10 @@ switch ($action) {
                     "mensaje" => "Inicio de sesión exitoso"
                 ]);
             } else {
-                echo json_encode(["exito" => false, "mensaje" => "Contraseña incorrecta"]);
+                echo json_encode(["exito" => false, "mensaje" => "Correo o contraseña incorrectos"]);
             }
         } else {
-            echo json_encode(["exito" => false, "mensaje" => "Usuario no registrado en la base de datos"]);
+            echo json_encode(["exito" => false, "mensaje" => "Correo o contraseña incorrectos"]);
         }
         $stmt->close();
         break;
@@ -147,20 +128,14 @@ switch ($action) {
         $ciudad = isset($data['ciudad']) ? trim($data['ciudad']) : '';
         $contrasena = isset($data['contrasena']) ? trim($data['contrasena']) : '';
         $rolInput = isset($data['rol']) ? trim($data['rol']) : 'usuario';
-        $rolDB = ($rolInput === 'admin' || $rolInput === 'administrador') ? 'administrador' : 'usuario';
-        $pinIngresado = isset($data['pin_admin']) ? trim($data['pin_admin']) : '';
+        $rolDB = 'usuario';
 
         if (empty($nombre) || !correoValido($correo) || !contrasenaValida($contrasena)) {
             echo json_encode(["exito" => false, "mensaje" => "Nombre, correo y contraseña válida son obligatorios"]);
             exit();
         }
 
-        if ($rolDB === 'administrador' && $pinIngresado !== $PIN_ADMIN) {
-            $rolDB = 'usuario';
-            $solicita_admin = 1;
-        } else {
-            $solicita_admin = 0;
-        }
+        $solicita_admin = in_array($rolInput, ['admin', 'administrador'], true) ? 1 : 0;
 
         $checkStmt = $conexion->prepare("SELECT id FROM usuarios WHERE correo = ?");
         $checkStmt->bind_param("s", $correo);
@@ -178,9 +153,13 @@ switch ($action) {
 
         if ($stmt->execute()) {
             $id = $stmt->insert_id;
+            session_regenerate_id(true);
+            $_SESSION['user_id'] = intval($id);
+            $_SESSION['last_activity'] = time();
+            $csrfToken = petmatch_create_csrf_token();
             echo json_encode([
-                "admin_token" => ($rolDB === 'administrador') ? generarTokenAdmin($id, $ADMIN_TOKEN_SECRET, $ADMIN_TOKEN_TTL) : null,
                 "exito" => true,
+                "csrf_token" => $csrfToken,
                 "usuario" => [
                     "id" => $id,
                     "nombre" => $nombre,
@@ -188,7 +167,7 @@ switch ($action) {
                     "correo" => $correo,
                     "telefono" => $telefono,
                     "ciudad" => $ciudad,
-                    "rol" => ($rolDB === 'administrador') ? 'admin' : 'usuario',
+                    "rol" => 'usuario',
                     "solicita_admin" => $solicita_admin
                 ],
                 "mensaje" => ($solicita_admin === 1) ? "Registro exitoso. Se ha solicitado permiso de administrador." : "Registro guardado exitosamente"
@@ -215,6 +194,16 @@ switch ($action) {
         $mensajeGenerico = "Si el correo está registrado, recibirás instrucciones para recuperar tu contraseña.";
         if (!$usuario) {
             echo json_encode(["exito" => true, "mensaje" => $mensajeGenerico]);
+            break;
+        }
+
+        $resetUrlParts = parse_url(PETMATCH_RESET_URL);
+        $resetHost = strtolower($resetUrlParts['host'] ?? '');
+        $isLoopbackReset = in_array($resetHost, ['localhost', '127.0.0.1', '::1'], true);
+        if (empty($resetUrlParts['scheme']) || empty($resetUrlParts['host']) || ($resetUrlParts['scheme'] !== 'https' && !$isLoopbackReset)) {
+            http_response_code(500);
+            error_log('PetMatch password reset URL is not configured for HTTPS or local development.');
+            echo json_encode(["exito" => false, "mensaje" => "La recuperación de contraseña no está configurada de forma segura."]);
             break;
         }
 
@@ -287,20 +276,45 @@ switch ($action) {
         $updStmt->close();
         break;
 
+    case 'verify_session':
+        $currentUser = petmatch_current_user($conexion);
+        echo json_encode([
+            "valido" => (bool)$currentUser,
+            "csrf_token" => $currentUser ? petmatch_create_csrf_token() : null,
+            "usuario" => $currentUser ? [
+                "id" => $currentUser['id'],
+                "nombre" => $currentUser['nombre'],
+                "apellido" => $currentUser['apellido'],
+                "correo" => $currentUser['correo'],
+                "telefono" => $currentUser['telefono'],
+                "ciudad" => $currentUser['ciudad'],
+                "rol" => petmatch_is_admin($currentUser) ? 'admin' : 'usuario'
+            ] : null
+        ]);
+        break;
+
     case 'verify_admin':
-        // Verifica que la sesión administrativa fue obtenida validando el PIN en el backend
-        $user_id = isset($data['user_id']) ? intval($data['user_id']) : 0;
-        $token = isset($data['admin_token']) ? (string)$data['admin_token'] : '';
-        $valido = false;
-        if ($user_id > 0 && tokenAdminValido($token, $user_id, $ADMIN_TOKEN_SECRET)) {
-            $stmtV = $conexion->prepare("SELECT rol FROM usuarios WHERE id = ?");
-            $stmtV->bind_param("i", $user_id);
-            $stmtV->execute();
-            $rowV = $stmtV->get_result()->fetch_assoc();
-            $stmtV->close();
-            $valido = $rowV && ($rowV['rol'] === 'administrador' || $rowV['rol'] === 'admin');
+        $currentUser = petmatch_current_user($conexion);
+        echo json_encode(["valido" => petmatch_is_admin($currentUser)]);
+        break;
+
+    case 'logout':
+        petmatch_require_user($conexion);
+        petmatch_require_csrf();
+        $_SESSION = [];
+        if (ini_get('session.use_cookies')) {
+            $cookie = session_get_cookie_params();
+            setcookie(session_name(), '', [
+                'expires' => time() - 42000,
+                'path' => $cookie['path'],
+                'domain' => $cookie['domain'],
+                'secure' => $cookie['secure'],
+                'httponly' => $cookie['httponly'],
+                'samesite' => $cookie['samesite'] ?? 'Lax'
+            ]);
         }
-        echo json_encode(["valido" => $valido]);
+        session_destroy();
+        echo json_encode(["exito" => true]);
         break;
 
     case 'estadisticas':
@@ -308,6 +322,8 @@ switch ($action) {
         exit();
 
     case 'list_users':
+        petmatch_require_admin($conexion);
+        petmatch_require_csrf();
         $sql = "SELECT id, nombre, apellido, correo, telefono, ciudad, rol, fecha_registro, solicita_admin FROM usuarios ORDER BY id DESC";
         $result = $conexion->query($sql);
         $usuarios = [];
@@ -321,7 +337,14 @@ switch ($action) {
         break;
 
     case 'promote_admin':
+        petmatch_require_admin($conexion);
+        petmatch_require_csrf();
         $user_id = isset($data['user_id']) ? intval($data['user_id']) : 0;
+        if ($user_id <= 0) {
+            http_response_code(400);
+            echo json_encode(["exito" => false, "mensaje" => "ID de usuario inválido"]);
+            break;
+        }
         $stmt = $conexion->prepare("UPDATE usuarios SET rol = 'administrador', solicita_admin = 0 WHERE id = ?");
         $stmt->bind_param("i", $user_id);
         if ($stmt->execute()) {
@@ -333,27 +356,13 @@ switch ($action) {
         break;
 
     case 'delete_user':
+        $currentAdmin = petmatch_require_admin($conexion);
+        petmatch_require_csrf();
         $user_id = isset($data['user_id']) ? intval($data['user_id']) : (isset($_GET['user_id']) ? intval($_GET['user_id']) : 0);
-        $admin_id = isset($data['admin_id']) ? intval($data['admin_id']) : (isset($data['usuario_solicitante_id']) ? intval($data['usuario_solicitante_id']) : 0);
 
-        if ($user_id <= 0) {
+        if ($user_id <= 0 || $user_id === $currentAdmin['id']) {
             echo json_encode(["exito" => false, "mensaje" => "ID de usuario inválido"]);
             exit();
-        }
-
-        // Validación de permisos de administrador si se indica solicitante
-        if ($admin_id > 0) {
-            $stmtAdm = $conexion->prepare("SELECT rol FROM usuarios WHERE id = ?");
-            $stmtAdm->bind_param("i", $admin_id);
-            $stmtAdm->execute();
-            $admRes = $stmtAdm->get_result()->fetch_assoc();
-            $stmtAdm->close();
-            $isAdmin = ($admRes && ($admRes['rol'] === 'administrador' || $admRes['rol'] === 'admin'));
-            if (!$isAdmin) {
-                http_response_code(403);
-                echo json_encode(["exito" => false, "mensaje" => "Solo los administradores pueden eliminar cuentas de usuario"]);
-                exit();
-            }
         }
 
         // PRESERVAR REGISTROS HISTÓRICOS ANTES DE ELIMINAR EL USUARIO:
@@ -384,17 +393,27 @@ switch ($action) {
         break;
 
     case 'update_user':
+        $currentUser = petmatch_require_user($conexion);
+        petmatch_require_csrf();
         $user_id = isset($data['user_id']) ? intval($data['user_id']) : 0;
         $nombre = isset($data['nombre']) ? trim($data['nombre']) : '';
         $apellido = isset($data['apellido']) ? trim($data['apellido']) : '';
         $correo = isset($data['correo']) ? trim($data['correo']) : '';
         $telefono = isset($data['telefono']) ? trim($data['telefono']) : '';
         $ciudad = isset($data['ciudad']) ? trim($data['ciudad']) : '';
-        $rol = isset($data['rol']) ? trim($data['rol']) : 'usuario';
-        $rolDB = ($rol === 'admin' || $rol === 'administrador') ? 'administrador' : 'usuario';
+        if ($user_id <= 0 || (!petmatch_is_admin($currentUser) && $user_id !== $currentUser['id'])) {
+            http_response_code(403);
+            echo json_encode(["exito" => false, "mensaje" => "No tienes permiso para modificar esta cuenta."]);
+            exit();
+        }
+        if ($nombre === '' || !correoValido($correo)) {
+            http_response_code(400);
+            echo json_encode(["exito" => false, "mensaje" => "Nombre y correo válido son obligatorios."]);
+            exit();
+        }
         
-        $stmt = $conexion->prepare("UPDATE usuarios SET nombre=?, apellido=?, correo=?, telefono=?, ciudad=?, rol=? WHERE id=?");
-        $stmt->bind_param("ssssssi", $nombre, $apellido, $correo, $telefono, $ciudad, $rolDB, $user_id);
+        $stmt = $conexion->prepare("UPDATE usuarios SET nombre=?, apellido=?, correo=?, telefono=?, ciudad=? WHERE id=?");
+        $stmt->bind_param("sssssi", $nombre, $apellido, $correo, $telefono, $ciudad, $user_id);
         if ($stmt->execute()) {
             echo json_encode(["exito" => true, "mensaje" => "Usuario modificado"]);
         } else {

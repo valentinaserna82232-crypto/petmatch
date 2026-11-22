@@ -71,7 +71,7 @@ export interface Adopcion {
 export class SeguimientoService {
   private getBaseUrl(): string {
     const host = window.location.hostname || 'localhost';
-    return `http://${host}`;
+    return `${window.location.protocol}//${host}`;
   }
   private apiAdopcionesUrl = this.getBaseUrl() + '/petmatch/api/adopciones.php';
 
@@ -194,22 +194,8 @@ export class SeguimientoService {
         this.guardarAdopciones(adopciones);
       }),
       catchError(err => {
-        console.warn('Fallo guardado en BD, guardando localmente:', err);
-        const adopciones = this.adopcionesSubject.value;
-        const nuevaSolicitud: Adopcion = {
-          id: Date.now(),
-          mascota_id: mascota.id,
-          mascota: mascota,
-          usuario_id: usuario.id!,
-          usuario: usuario,
-          fecha_solicitud: new Date().toISOString().split('T')[0],
-          estado_general: 'Pendiente de revisión',
-          formulario: formulario,
-          seguimientos: []
-        };
-        adopciones.unshift(nuevaSolicitud);
-        this.guardarAdopciones(adopciones);
-        return of({ exito: true, mensaje: 'Solicitud registrada' });
+        console.warn('No se pudo registrar la solicitud en el servidor:', err);
+        return of({ exito: false, mensaje: err.error?.mensaje || 'No se pudo registrar la solicitud. Intenta de nuevo.' });
       })
     );
   }
@@ -240,7 +226,7 @@ export class SeguimientoService {
       }),
       catchError(err => {
         console.warn('Error backend al aprobar:', err);
-        return of({ exito: true });
+        return of({ exito: false, mensaje: err.error?.mensaje || 'No se pudo aprobar la solicitud.' });
       })
     );
   }
@@ -259,7 +245,7 @@ export class SeguimientoService {
       }),
       catchError(err => {
         console.warn('Error backend al rechazar:', err);
-        return of({ exito: true });
+        return of({ exito: false, mensaje: err.error?.mensaje || 'No se pudo rechazar la solicitud.' });
       })
     );
   }
@@ -307,7 +293,7 @@ export class SeguimientoService {
       }),
       catchError(err => {
         console.warn('Error guardando seguimiento en backend, usando almacenamiento local:', err);
-        return of({ exito: true });
+        return of({ exito: false, mensaje: err.error?.mensaje || 'No se pudo guardar el seguimiento en el servidor.' });
       })
     );
   }

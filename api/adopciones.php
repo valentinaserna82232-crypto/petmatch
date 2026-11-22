@@ -1,5 +1,6 @@
 <?php
 header("Content-Type: application/json; charset=UTF-8");
+require_once __DIR__ . '/session_auth.php';
 include("conexion.php");
 
 if ($conexion->connect_error) {
@@ -40,7 +41,6 @@ $conexion->query("CREATE TABLE IF NOT EXISTS seguimientos_adopcion (
 
 switch ($method) {
     case 'GET':
-        $usuario_id = isset($_GET['usuario_id']) ? intval($_GET['usuario_id']) : 0;
         $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
         $action = isset($_GET['action']) ? trim($_GET['action']) : '';
 
@@ -61,6 +61,9 @@ switch ($method) {
             exit();
         }
 
+        $currentUser = petmatch_require_user($conexion);
+        $isAdmin = petmatch_is_admin($currentUser);
+
         $sql = "SELECT s.id as solicitud_id, s.adopcion_id, s.usuario_id as solicitante_id, s.mensaje, s.estado as estado_solicitud, s.fecha_solicitud,
                        a.id as adop_id, a.animal_id, a.nombre as mascota_nombre, a.especie as mascota_especie, a.raza as mascota_raza,
                        a.edad as mascota_edad, a.sexo as mascota_sexo, a.descripcion as mascota_descripcion, a.foto as mascota_foto,
@@ -73,8 +76,8 @@ switch ($method) {
                 LEFT JOIN animales an ON a.animal_id = an.id
                 WHERE 1=1";
 
-        if ($usuario_id > 0) {
-            $sql .= " AND s.usuario_id = {$usuario_id}";
+        if (!$isAdmin) {
+            $sql .= " AND s.usuario_id = " . intval($currentUser['id']);
         }
         if ($id > 0) {
             $sql .= " AND (s.id = {$id} OR a.id = {$id})";
@@ -185,6 +188,8 @@ switch ($method) {
 
         // 0. GUARDAR REPORTE DE SEGUIMIENTO (HITO 7, 30, 60, 90 DÍAS)
         if ($action === 'guardar_seguimiento') {
+            $currentUser = petmatch_require_user($conexion);
+            petmatch_require_csrf();
             $seguimiento_id = isset($input['seguimiento_id']) ? intval($input['seguimiento_id']) : 0;
             $adopcion_id = isset($input['adopcion_id']) ? intval($input['adopcion_id']) : 0;
             $tipo = isset($input['tipo']) ? intval($input['tipo']) : 0;
@@ -193,6 +198,37 @@ switch ($method) {
             $evidencia_imagen = isset($input['evidencia_imagen']) ? trim($input['evidencia_imagen']) : '';
             $tipo_ayuda = isset($input['tipo_ayuda']) ? trim($input['tipo_ayuda']) : '';
             $respuestas = isset($input['respuestas']) ? (is_array($input['respuestas']) ? json_encode($input['respuestas'], JSON_UNESCAPED_UNICODE) : $input['respuestas']) : '';
+
+            $targetAdopcionId = $adopcion_id;
+            if ($seguimiento_id > 0) {
+                $stmtOwner = $conexion->prepare('SELECT adopcion_id FROM seguimientos_adopcion WHERE id = ? LIMIT 1');
+                $stmtOwner->bind_param('i', $seguimiento_id);
+                $stmtOwner->execute();
+                $ownerRow = $stmtOwner->get_result()->fetch_assoc();
+                $stmtOwner->close();
+                if (!$ownerRow) {
+                    http_response_code(404);
+                    echo json_encode(["exito" => false, "mensaje" => "Seguimiento no encontrado."]);
+                    exit();
+                }
+                $targetAdopcionId = intval($ownerRow['adopcion_id']);
+            }
+
+            $stmtOwner = $conexion->prepare('SELECT usuario_id FROM adopciones WHERE id = ? LIMIT 1');
+            $stmtOwner->bind_param('i', $targetAdopcionId);
+            $stmtOwner->execute();
+            $adoptionOwner = $stmtOwner->get_result()->fetch_assoc();
+            $stmtOwner->close();
+            if (!$adoptionOwner) {
+                http_response_code(404);
+                echo json_encode(["exito" => false, "mensaje" => "Adopción no encontrada."]);
+                exit();
+            }
+            if (!petmatch_is_admin($currentUser) && intval($adoptionOwner['usuario_id']) !== $currentUser['id']) {
+                http_response_code(403);
+                echo json_encode(["exito" => false, "mensaje" => "No tienes permiso para registrar este seguimiento."]);
+                exit();
+            }
 
             // Subir imagen física si viene en base64
             if (!empty($evidencia_imagen) && preg_match('/^data:image\/(\w+);base64,/', $evidencia_imagen, $matches)) {
@@ -227,6 +263,8 @@ switch ($method) {
 
         // 1. APROBAR SOLICITUD
         if ($action === 'aprobar') {
+            petmatch_require_admin($conexion);
+            petmatch_require_csrf();
             $solicitud_id = isset($input['solicitud_id']) ? intval($input['solicitud_id']) : (isset($input['id']) ? intval($input['id']) : 0);
             if ($solicitud_id <= 0) {
                 echo json_encode(["exito" => false, "mensaje" => "ID de solicitud inválido"]);
@@ -289,6 +327,8 @@ switch ($method) {
 
         // 2. RECHAZAR SOLICITUD
         if ($action === 'rechazar') {
+            petmatch_require_admin($conexion);
+            petmatch_require_csrf();
             $solicitud_id = isset($input['solicitud_id']) ? intval($input['solicitud_id']) : (isset($input['id']) ? intval($input['id']) : 0);
             $motivo = isset($input['motivo']) ? trim($input['motivo']) : 'Solicitud no cumple con los criterios requeridos';
 
@@ -337,33 +377,15 @@ switch ($method) {
         }
 
         // 3. REGISTRAR NUEVA ADOPCIÓN / SOLICITUD DE ADOPCIÓN
+        $currentUser = petmatch_require_user($conexion);
+        petmatch_require_csrf();
         $mascota_id = isset($input['mascota_id']) ? intval($input['mascota_id']) : (isset($input['animal_id']) ? intval($input['animal_id']) : 0);
-        $usuario_id = isset($input['usuario_id']) ? intval($input['usuario_id']) : 0;
+        $usuario_id = intval($currentUser['id']);
         $formulario = isset($input['formulario']) ? $input['formulario'] : [];
         $mensaje = is_array($formulario) ? json_encode($formulario, JSON_UNESCAPED_UNICODE) : (string)$formulario;
 
         if ($mascota_id <= 0) {
             echo json_encode(["exito" => false, "mensaje" => "Mascota no especificada"]);
-            exit();
-        }
-
-        // Validar que usuario_id exista en la tabla usuarios para respetar clave foránea
-        $validUser = false;
-        if ($usuario_id > 0) {
-            $uCheck = $conexion->query("SELECT id FROM usuarios WHERE id = {$usuario_id}");
-            if ($uCheck && $uCheck->num_rows > 0) {
-                $validUser = true;
-            }
-        }
-        if (!$validUser) {
-            $uFallback = $conexion->query("SELECT id FROM usuarios ORDER BY id ASC LIMIT 1");
-            if ($uFallback && $rowU = $uFallback->fetch_assoc()) {
-                $usuario_id = intval($rowU['id']);
-            }
-        }
-
-        if ($usuario_id <= 0) {
-            echo json_encode(["exito" => false, "mensaje" => "No se encontró un usuario válido para registrar la adopción"]);
             exit();
         }
 

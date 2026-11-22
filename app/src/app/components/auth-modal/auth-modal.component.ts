@@ -329,7 +329,8 @@ export class AuthModalComponent {
   }
 
   get formularioValido(): boolean {
-    return this.correoValido && this.contrasenaValida && (this.rolSeleccionado !== 'admin' || this.pinAdmin.trim() !== '');
+    const contrasenaAceptable = this.esLogin ? this.contrasena.length > 0 : this.contrasenaValida;
+    return this.correoValido && contrasenaAceptable && (this.rolSeleccionado !== 'admin' || this.pinAdmin.trim() !== '');
   }
 
   limpiarError() {
@@ -342,7 +343,7 @@ export class AuthModalComponent {
 
   submit() {
     if (!this.formularioValido) {
-      this.errorMensaje = !this.correoValido ? 'El correo electrónico no tiene un formato válido.' : `La contraseña no cumple: ${this.requisitosFaltantes.join(', ')}.`;
+      this.errorMensaje = !this.correoValido ? 'El correo electrónico no tiene un formato válido.' : (this.esLogin ? 'Ingresa tu contraseña.' : `La contraseña no cumple: ${this.requisitosFaltantes.join(', ')}.`);
       return;
     }
 

@@ -137,7 +137,7 @@ export class MascotasService {
 
   private getBaseUrl(): string {
     const host = window.location.hostname || 'localhost';
-    return `http://${host}`;
+    return `${window.location.protocol}//${host}`;
   }
   private apiMascotasUrl = this.getBaseUrl() + '/petmatch/api/mascotas.php';
   private apiAvistamientosUrl = this.getBaseUrl() + '/petmatch/api/avistamientos.php';
@@ -304,19 +304,7 @@ export class MascotasService {
     return this.http.post<{ exito: boolean; url: string; mensaje?: string }>(this.apiUploadUrl, formData).pipe(
       catchError(err => {
         console.warn('Error al subir imagen al servidor:', err);
-        // Fallback: convertir a base64 y devolver como data URI
-        return new Observable<{ exito: boolean; url: string; mensaje?: string }>(observer => {
-          const reader = new FileReader();
-          reader.onload = () => {
-            observer.next({ exito: true, url: reader.result as string, mensaje: 'Imagen en base64 (sin servidor)' });
-            observer.complete();
-          };
-          reader.onerror = () => {
-            observer.next({ exito: false, url: '', mensaje: 'Error al leer el archivo' });
-            observer.complete();
-          };
-          reader.readAsDataURL(file);
-        });
+        return of({ exito: false, url: '', mensaje: err.error?.mensaje || 'No se pudo validar/subir la imagen al servidor.' });
       })
     );
   }
@@ -388,7 +376,7 @@ export class MascotasService {
   // --- SISTEMA DE NOTIFICACIONES ---
 
   public obtenerNotificaciones(usuarioId: number): Observable<{ exito: boolean; notificaciones: Notificacion[]; no_leidas: number }> {
-    return this.http.get<{ exito: boolean; notificaciones: Notificacion[]; no_leidas: number }>(`${this.apiNotificacionesUrl}?usuario_id=${usuarioId}`).pipe(
+    return this.http.get<{ exito: boolean; notificaciones: Notificacion[]; no_leidas: number }>(this.apiNotificacionesUrl).pipe(
       tap(res => {
         if (res && res.exito && Array.isArray(res.notificaciones)) {
           this.notificacionesSubject.next(res.notificaciones);
@@ -403,7 +391,7 @@ export class MascotasService {
   }
 
   public marcarNotificacionLeida(id?: number, usuarioId?: number): Observable<any> {
-    return this.http.post<any>(`${this.apiNotificacionesUrl}?action=marcar_leida`, { id, usuario_id: usuarioId }).pipe(
+    return this.http.post<any>(`${this.apiNotificacionesUrl}?action=marcar_leida`, { id }).pipe(
       tap(() => {
         if (usuarioId) {
           this.obtenerNotificaciones(usuarioId).subscribe();

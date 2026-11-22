@@ -1,21 +1,30 @@
 <?php
+require_once __DIR__ . '/env.php';
 
-header("Access-Control-Allow-Origin: *");
-header("Access-Control-Allow-Headers: Content-Type, Access-Control-Allow-Headers, Authorization, X-Requested-With, X-Usuario-Id");
-header("Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS");
+if (!defined('PETMATCH_SESSION_AUTH_LOADED')) {
+    header("Access-Control-Allow-Origin: *");
+    header("Access-Control-Allow-Headers: Content-Type, Access-Control-Allow-Headers, Authorization, X-Requested-With, X-Usuario-Id");
+    header("Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS");
+}
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
     http_response_code(200);
     exit();
 }
 
-$host = "mysql-385c1c7b-petmatch.g.aivencloud.com";
-$port = 26590;
-$user = "avnadmin";
-$password = "AVNS_QgiLcsMBXd0HF5x-G2L";
-$database = "defaultdb";
+$host = petmatch_env('DB_HOST');
+$port = intval(petmatch_env('DB_PORT', '0'));
+$user = petmatch_env('DB_USER');
+$password = petmatch_env('DB_PASSWORD');
+$database = petmatch_env('DB_NAME');
+$ca = petmatch_env('DB_CA_FILE', __DIR__ . DIRECTORY_SEPARATOR . 'ca.pem');
 
-$ca = __DIR__ . "/ca.pem";
+if ($host === '' || $port <= 0 || $user === '' || $password === '' || $database === '') {
+    http_response_code(500);
+    header("Content-Type: application/json; charset=UTF-8");
+    echo json_encode(["exito" => false, "error" => "Falta configurar la conexión de base de datos en el entorno del servidor."]);
+    exit();
+}
 
 $conexion = null;
 $connectError = '';
@@ -63,9 +72,9 @@ if (!$connected) {
 
     echo json_encode([
         "exito" => false,
-        "error" => "No se pudo conectar a Aiven",
-        "detalle" => $connectError
+        "error" => "No se pudo conectar a la base de datos."
     ]);
+    error_log('PetMatch DB connection failed: ' . $connectError);
 
     exit();
 }

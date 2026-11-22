@@ -1,7 +1,5 @@
 <?php
-header("Access-Control-Allow-Origin: *");
-header("Access-Control-Allow-Headers: Content-Type, Access-Control-Allow-Headers, Authorization, X-Requested-With, X-Usuario-Id");
-header("Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS");
+require_once __DIR__ . '/session_auth.php';
 header("Content-Type: application/json; charset=UTF-8");
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
@@ -22,27 +20,10 @@ if (!$input) {
     $input = $_POST;
 }
 
-// Extraer usuario_id de varias fuentes
-$usuario_id = 0;
-if (isset($_GET['usuario_id'])) {
-    $usuario_id = intval($_GET['usuario_id']);
-} elseif (isset($input['usuario_id'])) {
-    $usuario_id = intval($input['usuario_id']);
-} elseif (isset($_SERVER['HTTP_X_USUARIO_ID'])) {
-    $usuario_id = intval($_SERVER['HTTP_X_USUARIO_ID']);
-}
-
 switch ($method) {
     case 'GET':
-        if ($usuario_id <= 0) {
-            echo json_encode([
-                "exito" => true,
-                "notificaciones" => [],
-                "no_leidas" => 0,
-                "mensaje" => "Se requiere usuario_id para consultar notificaciones"
-            ]);
-            exit();
-        }
+        $currentUser = petmatch_require_user($conexion);
+        $usuario_id = $currentUser['id'];
 
         // Consultar notificaciones del usuario
         $stmt = $conexion->prepare("SELECT n.*, a.nombre as nombre_mascota, a.foto as foto_mascota, a.especie as especie_mascota 
@@ -82,14 +63,18 @@ switch ($method) {
 
     case 'POST':
         $action = isset($_GET['action']) ? trim($_GET['action']) : (isset($input['action']) ? trim($input['action']) : '');
+        $currentUser = petmatch_require_user($conexion);
+        petmatch_require_csrf();
+        $usuario_id = $currentUser['id'];
 
         if ($action === 'marcar_leida') {
             $notificacion_id = isset($input['id']) ? intval($input['id']) : (isset($_GET['id']) ? intval($_GET['id']) : 0);
 
             if ($notificacion_id > 0) {
-                $stmt = $conexion->prepare("UPDATE notificaciones SET leida = 1 WHERE id = ?");
-                $stmt->bind_param("i", $notificacion_id);
+                $stmt = $conexion->prepare("UPDATE notificaciones SET leida = 1 WHERE id = ? AND usuario_id = ?");
+                $stmt->bind_param("ii", $notificacion_id, $usuario_id);
                 $stmt->execute();
+                $owned = $stmt->affected_rows > 0;
                 $stmt->close();
             } elseif ($usuario_id > 0) {
                 // Marcar todas como leídas para este usuario
@@ -99,26 +84,38 @@ switch ($method) {
                 $stmt->close();
             }
 
-            echo json_encode(["exito" => true, "mensaje" => "Notificación marcada como leída"]);
+            if (isset($owned) && !$owned) {
+                http_response_code(404);
+                echo json_encode(["exito" => false, "mensaje" => "Notificación no encontrada."]);
+            } else {
+                echo json_encode(["exito" => true, "mensaje" => "Notificación marcada como leída"]);
+            }
             exit();
         }
 
         if ($action === 'eliminar') {
             $notificacion_id = isset($input['id']) ? intval($input['id']) : (isset($_GET['id']) ? intval($_GET['id']) : 0);
             if ($notificacion_id > 0) {
-                $stmt = $conexion->prepare("DELETE FROM notificaciones WHERE id = ?");
-                $stmt->bind_param("i", $notificacion_id);
+                $stmt = $conexion->prepare("DELETE FROM notificaciones WHERE id = ? AND usuario_id = ?");
+                $stmt->bind_param("ii", $notificacion_id, $usuario_id);
                 $stmt->execute();
+                $owned = $stmt->affected_rows > 0;
                 $stmt->close();
-                echo json_encode(["exito" => true, "mensaje" => "Notificación eliminada"]);
+                if (!$owned) {
+                    http_response_code(404);
+                    echo json_encode(["exito" => false, "mensaje" => "Notificación no encontrada."]);
+                } else {
+                    echo json_encode(["exito" => true, "mensaje" => "Notificación eliminada"]);
+                }
             } else {
                 echo json_encode(["exito" => false, "mensaje" => "ID de notificación no válido"]);
             }
             exit();
         }
 
-        // Crear notificación manual o desde el sistema
-        $destinatario_id = isset($input['destinatario_id']) ? intval($input['destinatario_id']) : $usuario_id;
+        petmatch_require_admin($conexion);
+        // Creación manual reservada a administradores; operaciones automáticas se insertan internamente.
+        $destinatario_id = isset($input['destinatario_id']) ? intval($input['destinatario_id']) : 0;
         $animal_id = isset($input['animal_id']) ? intval($input['animal_id']) : null;
         $tipo = isset($input['tipo']) ? trim($input['tipo']) : 'ubicacion_actualizada';
         $titulo = isset($input['titulo']) ? trim($input['titulo']) : 'Novedades de tu mascota';
