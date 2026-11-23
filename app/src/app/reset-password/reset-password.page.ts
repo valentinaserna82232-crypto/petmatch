@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IonContent, IonHeader, IonToolbar, IonTitle, IonIcon } from '@ionic/angular';
@@ -6,6 +6,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../services/auth.service';
 import { addIcons } from 'ionicons';
 import { eyeOutline, eyeOffOutline, checkmarkCircleOutline, closeCircleOutline } from 'ionicons/icons';
+import { finalize } from 'rxjs/operators';
 
 @Component({
   selector: 'app-reset-password',
@@ -107,7 +108,12 @@ export class ResetPasswordPage implements OnInit {
   exito = false;
   errorMensaje = '';
 
-  constructor(private route: ActivatedRoute, private router: Router, private authService: AuthService) {
+  constructor(
+    private route: ActivatedRoute,
+    private router: Router,
+    private authService: AuthService,
+    private changeDetector: ChangeDetectorRef
+  ) {
     addIcons({ eyeOutline, eyeOffOutline, checkmarkCircleOutline, closeCircleOutline });
   }
 
@@ -143,12 +149,24 @@ export class ResetPasswordPage implements OnInit {
     this.procesando = true;
     this.errorMensaje = '';
 
-    this.authService.resetPassword(this.token!, this.contrasena).subscribe(res => {
-      this.procesando = false;
-      if (res.exito) {
-        this.exito = true;
-      } else {
-        this.errorMensaje = res.mensaje || 'Hubo un error al cambiar la contraseña. El enlace pudo haber expirado.';
+    this.authService.resetPassword(this.token!, this.contrasena).pipe(
+      finalize(() => {
+        this.procesando = false;
+        this.changeDetector.markForCheck();
+      })
+    ).subscribe({
+      next: res => {
+        if (res.exito) {
+          this.exito = true;
+        } else {
+          this.errorMensaje = res.mensaje || 'Hubo un error al cambiar la contraseña. El enlace pudo haber expirado.';
+        }
+        this.changeDetector.markForCheck();
+      },
+      error: err => {
+        console.error('Error al restablecer la contraseña:', err);
+        this.errorMensaje = 'No se pudo completar el restablecimiento. Inténtalo de nuevo.';
+        this.changeDetector.markForCheck();
       }
     });
   }

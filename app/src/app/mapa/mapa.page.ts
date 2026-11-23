@@ -76,6 +76,7 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
   }
 
   ngOnInit() {
+    this.mascotasService.cargarMascotas();
     this.mascotasService.mascotas$.subscribe(lista => {
       this.mascotas = lista;
       this.generateDummyCoordinates();

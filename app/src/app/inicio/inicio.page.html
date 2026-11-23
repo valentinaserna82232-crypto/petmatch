@@ -181,38 +181,32 @@
       <div class="module-nav-row">
         <button class="pm-btn-white" [class.active-nav]="seccionPrincipal === 'adopciones'" type="button"
           (click)="setSeccionPrincipal('adopciones')">
-          🏠 Adopciones ({{ conteoAdopciones }})
+          🏠 Adopciones
         </button>
         <button class="pm-btn-white" [class.active-nav]="seccionPrincipal === 'reportes'" type="button"
           (click)="setSeccionPrincipal('reportes')">
-          🚨 Reportes ({{ totalReportesActivos }})
+          🚨 Reportes
         </button>
 
-        <span class="stats-badge success" title="Total de adopciones en la base de datos">
-          <ion-icon name="heart"></ion-icon> Total Adopciones: {{ totalAdopcionesRegistradas }}
-        </span>
-        <span class="stats-badge warning" title="Total de reportes en la base de datos">
-          <ion-icon name="warning-outline"></ion-icon> Total Reportes: {{ totalReportesRegistrados }}
-        </span>
       </div>
 
       <!-- Sub-navegación para Reportes (Un solo clic) -->
       <div *ngIf="seccionPrincipal === 'reportes'" class="sub-nav-row">
         <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'perdido'" type="button"
           (click)="setSubSeccionReportes('perdido')">
-          🐾 Perdidos ({{ conteoReportesPorTipo('perdido') }})
+          🐾 Perdidos
         </button>
         <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'encontrado'" type="button"
           (click)="setSubSeccionReportes('encontrado')">
-          🔎 Encontrados ({{ conteoReportesPorTipo('encontrado') }})
+          🔎 Encontrados
         </button>
         <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'presunto_abandono'" type="button"
           (click)="setSubSeccionReportes('presunto_abandono')">
-          🏠 Abandonados ({{ conteoReportesPorTipo('presunto_abandono') }})
+          🏠 Abandonados
         </button>
         <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'maltrato'" type="button"
           (click)="setSubSeccionReportes('maltrato')">
-          🚨 Maltrato ({{ conteoReportesPorTipo('maltrato') }})
+          🚨 Maltrato
         </button>
       </div>
     </div>
@@ -233,7 +227,7 @@
     </div>
 
     <div class="pets-grid">
-      <div *ngFor="let m of mascotasFiltradas; let i = index"
+      <div *ngFor="let m of mascotasFiltradas; let i = index; trackBy: trackByMascotaId"
         class="pm-card pet-card animate-slide-up stagger-{{(i % 5) + 1}}" (click)="verDetalles(m)">
 
         <!-- Image & Distance Pill -->
@@ -292,8 +286,9 @@
               <button class="crud-btn edit" (click)="editarMascota($event, m)" title="Modificar Registro">
                 <ion-icon name="create-outline"></ion-icon> Editar
               </button>
-              <button class="crud-btn delete" (click)="eliminarMascotaDirecto($event, m)" title="Eliminar Registro">
+              <button class="crud-btn delete" (click)="eliminarMascotaDirecto($event, m)" title="Eliminar Registro" [disabled]="eliminandoMascotaId === m.id">
                 <ion-icon name="trash-outline"></ion-icon>
+                <span *ngIf="eliminandoMascotaId === m.id">Eliminando...</span>
               </button>
             </div>
           </div>

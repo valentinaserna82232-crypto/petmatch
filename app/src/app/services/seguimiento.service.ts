@@ -147,9 +147,6 @@ export class SeguimientoService {
           const merged = this.combinarConSeguimientosLocales(data);
           this.guardarAdopciones(merged);
         }
-      }),
-      catchError(() => {
-        return of(this.adopcionesSubject.value);
       })
     );
   }

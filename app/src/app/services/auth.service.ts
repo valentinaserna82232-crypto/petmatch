@@ -1,8 +1,8 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ModalController } from '@ionic/angular';
-import { BehaviorSubject, Observable, of } from 'rxjs';
-import { catchError, tap } from 'rxjs/operators';
+import { BehaviorSubject, Observable, of, TimeoutError } from 'rxjs';
+import { catchError, tap, timeout } from 'rxjs/operators';
 
 export interface Usuario {
   id: number;
@@ -86,6 +86,15 @@ export class AuthService {
     return this.usuarioSubject.value !== null;
   }
 
+  public actualizarUsuarioActual(cambios: Partial<Usuario>) {
+    const usuarioActual = this.usuarioSubject.value;
+    if (!usuarioActual) return;
+
+    const usuarioActualizado = { ...usuarioActual, ...cambios };
+    localStorage.setItem('petmatch_user', JSON.stringify(usuarioActualizado));
+    this.usuarioSubject.next(usuarioActualizado);
+  }
+
   public login(correo: string, contrasena: string, rolSolicitado: 'usuario' | 'admin' = 'usuario', pinAdmin: string = ''): Observable<any> {
     return this.http.post<any>(this.apiUrl, { action: 'login', correo, contrasena, rol: rolSolicitado, pin_admin: pinAdmin }, { withCredentials: true }).pipe(
       tap((res: any) => this.guardarSesion(res)),
@@ -132,9 +141,18 @@ export class AuthService {
 
   public resetPassword(token: string, contrasena: string): Observable<any> {
     return this.http.post<any>(this.apiUrl, { action: 'reset_password', token, contrasena }, { withCredentials: true }).pipe(
+      timeout(15000),
       catchError(err => {
         console.error(err);
-        return of({ exito: false, mensaje: 'Error de conexión con el servidor al restablecer.' });
+        const respuesta = typeof err?.error?.mensaje === 'string'
+          ? err.error.mensaje
+          : typeof err?.error?.error === 'string'
+            ? err.error.error
+            : null;
+        const mensaje = err instanceof TimeoutError
+          ? 'El servidor tardó demasiado en responder. Inténtalo de nuevo.'
+          : respuesta || 'Error de conexión con el servidor al restablecer.';
+        return of({ exito: false, mensaje });
       })
     );
   }

@@ -45,11 +45,15 @@ import { closeOutline, documentTextOutline, imageOutline, cameraOutline } from '
           </div>
           <div class="field-group">
             <label>Número de documento *</label>
-            <input type="text" class="pm-input" [(ngModel)]="form.documento">
+            <input type="text" class="pm-input" [(ngModel)]="form.documento" (ngModelChange)="limpiarError()" inputmode="numeric" pattern="[0-9]*" [class.input-error]="(intentoContinuarPaso1 && !form.documento) || (form.documento && !documentoValido)">
+            <small *ngIf="intentoContinuarPaso1 && !form.documento" class="field-error">El documento es obligatorio.</small>
+            <small *ngIf="form.documento && !documentoValido" class="field-error">Debe tener exactamente 8 o 10 dígitos, sin espacios ni puntos.</small>
           </div>
           <div class="field-group">
             <label>Teléfono *</label>
-            <input type="tel" class="pm-input" [(ngModel)]="form.telefono">
+            <input type="tel" class="pm-input" [(ngModel)]="form.telefono" (ngModelChange)="limpiarError()" autocomplete="tel" [class.input-error]="(intentoContinuarPaso1 && !form.telefono) || (form.telefono && !telefonoValido)">
+            <small *ngIf="intentoContinuarPaso1 && !form.telefono" class="field-error">El teléfono es obligatorio.</small>
+            <small *ngIf="form.telefono && !telefonoValido" class="field-error">Ingresa un celular colombiano de 10 dígitos, opcionalmente con +57.</small>
           </div>
           <div class="field-group">
             <label>Correo electrónico *</label>
@@ -256,6 +260,8 @@ import { closeOutline, documentTextOutline, imageOutline, cameraOutline } from '
     .field-group label { display: block; font-weight: 700; color: #344054; margin-bottom: 6px; font-size: 0.9rem; }
     .pm-input { width: 100%; padding: 12px; border: 1px solid #D0D5DD; border-radius: 8px; font-size: 1rem; color: #1D2939; outline: none; background: white; }
     .pm-input:focus { border-color: #00C2E8; box-shadow: 0 0 0 3px rgba(0, 194, 232, 0.1); }
+    .pm-input.input-error { border-color: #F04438; }
+    .field-error { display: block; margin-top: 5px; color: #D92D20; font-size: 0.8rem; }
     .stepper-actions { display: flex; gap: 12px; margin-top: 24px; }
     .pm-btn-primary { flex: 1; background: #00C2E8; color: white; border: none; padding: 14px; border-radius: 12px; font-weight: 700; font-size: 1rem; }
     .pm-btn-primary.success { background: #12B76A; }
@@ -273,6 +279,7 @@ export class FormularioAdopcionComponent implements OnInit {
   paso = 1;
   totalPasos = 6;
   errorMsg = '';
+  intentoContinuarPaso1 = false;
   subiendo = false;
 
   form: FormularioAdopcion = {
@@ -308,15 +315,37 @@ export class FormularioAdopcionComponent implements OnInit {
     this.modalCtrl.dismiss();
   }
 
+  get documentoValido(): boolean {
+    return /^(\d{8}|\d{10})$/.test(this.form.documento);
+  }
+
+  get telefonoValido(): boolean {
+    const telefonoNormalizado = this.form.telefono.trim().replace(/[\s().-]/g, '');
+    return /^(?:\+?57)?3\d{9}$/.test(telefonoNormalizado);
+  }
+
+  limpiarError() {
+    this.errorMsg = '';
+  }
+
   siguiente() {
     this.errorMsg = '';
     if (this.paso === 1) {
-      if (!this.form.nombres || !this.form.documento || !this.form.telefono || !this.form.correo || !this.form.direccion || !this.form.ciudad || !this.form.edad) {
+      this.intentoContinuarPaso1 = true;
+      if (!this.form.nombres || !this.form.correo || !this.form.direccion || !this.form.ciudad || !this.form.edad) {
         this.errorMsg = 'Todos los campos de esta sección son obligatorios.';
         return;
       }
       if (!this.form.correo.includes('@')) {
          this.errorMsg = 'Formato de correo inválido.'; return;
+      }
+      if (!this.documentoValido) {
+        this.errorMsg = 'El documento debe tener exactamente 8 o 10 dígitos, sin espacios ni puntos.';
+        return;
+      }
+      if (!this.telefonoValido) {
+        this.errorMsg = 'Ingresa un celular colombiano de 10 dígitos, opcionalmente con +57.';
+        return;
       }
     } else if (this.paso === 3) {
       if (!this.form.tiempo_diario || !this.form.responsable_principal || !this.form.ausencia_viaje) {

@@ -859,81 +859,65 @@ switch ($method) {
 
     case 'DELETE':
         $id = isset($input['id']) ? intval($input['id']) : (isset($_GET['id']) ? intval($_GET['id']) : 0);
-        $usuario_solicitante_id = 0;
-        if (isset($input['usuario_solicitante_id'])) {
-            $usuario_solicitante_id = intval($input['usuario_solicitante_id']);
-        } elseif (isset($_GET['usuario_solicitante_id'])) {
-            $usuario_solicitante_id = intval($_GET['usuario_solicitante_id']);
-        } elseif (isset($input['usuario_id'])) {
-            $usuario_solicitante_id = intval($input['usuario_id']);
-        } elseif (isset($_GET['usuario_id'])) {
-            $usuario_solicitante_id = intval($_GET['usuario_id']);
-        } elseif (isset($input['user_id'])) {
-            $usuario_solicitante_id = intval($input['user_id']);
-        } elseif (isset($_GET['user_id'])) {
-            $usuario_solicitante_id = intval($_GET['user_id']);
-        } elseif (isset($_SERVER['HTTP_X_USUARIO_ID'])) {
-            $usuario_solicitante_id = intval($_SERVER['HTTP_X_USUARIO_ID']);
-        }
+        petmatch_require_admin($conexion);
+        petmatch_require_csrf();
 
         if ($id <= 0) {
+            http_response_code(400);
             echo json_encode(["exito" => false, "mensaje" => "ID no especificado"]);
             exit();
         }
 
-        // VALIDACIÓN DE SEGURIDAD EN EL SERVIDOR:
-        // Solo administradores pueden eliminar registros
-        $isAdmin = false;
-        if ($usuario_solicitante_id > 0) {
-            $stmtU = $conexion->prepare("SELECT rol FROM usuarios WHERE id = ?");
-            if ($stmtU) {
-                $stmtU->bind_param("i", $usuario_solicitante_id);
-                $stmtU->execute();
-                $rU = $stmtU->get_result()->fetch_assoc();
-                $stmtU->close();
-                if ($rU) {
-                    $rolU = strtolower(trim($rU['rol']));
-                    $isAdmin = ($rolU === 'administrador' || $rolU === 'admin');
-                }
-            }
-        }
-        if (!$isAdmin) {
-            http_response_code(403);
-            echo json_encode(["exito" => false, "mensaje" => "Solo los administradores tienen permiso para eliminar registros."]);
-            exit();
-        }
+        try {
+            $conexion->begin_transaction();
 
-        if ($hasAnimales) {
-            // Eliminar el historial relacionado primero para evitar errores de Foreign Key
-            $stmtH = $conexion->prepare("DELETE FROM historial_estados_animal WHERE animal_id = ?");
-            if ($stmtH) {
+            if ($hasAnimales) {
+                $stmtH = $conexion->prepare("DELETE FROM historial_estados_animal WHERE animal_id = ?");
+                if (!$stmtH) {
+                    throw new RuntimeException('No se pudo preparar la limpieza del historial.');
+                }
                 $stmtH->bind_param("i", $id);
                 $stmtH->execute();
                 $stmtH->close();
+
+                $stmtAvistamientos = $conexion->prepare("UPDATE avistamientos SET animal_id = NULL WHERE animal_id = ?");
+                if (!$stmtAvistamientos) {
+                    throw new RuntimeException('No se pudieron desvincular los reportes.');
+                }
+                $stmtAvistamientos->bind_param("i", $id);
+                $stmtAvistamientos->execute();
+                $stmtAvistamientos->close();
+
+                $stmt = $conexion->prepare("DELETE FROM animales WHERE id = ?");
+            } elseif ($hasMascotas) {
+                $stmt = $conexion->prepare("DELETE FROM mascotas WHERE id = ?");
+            } else {
+                throw new RuntimeException('No se encontró la tabla de mascotas.');
             }
 
-            // Desvincular de avistamientos para evitar fallos de integridad referencial
-            $conexion->query("UPDATE avistamientos SET animal_id = NULL WHERE animal_id = {$id}");
-
-            $stmt = $conexion->prepare("DELETE FROM animales WHERE id = ?");
-            $stmt->bind_param("i", $id);
-            if (!$stmt->execute()) {
-                http_response_code(500);
-                echo json_encode(["exito" => false, "mensaje" => "Error MySQL: " . $stmt->error]);
-                $stmt->close();
-                exit();
+            if (!$stmt) {
+                throw new RuntimeException('No se pudo preparar la eliminación.');
             }
-            $stmt->close();
-        }
-
-        if ($hasMascotas && !$hasAnimales) {
-            $stmt = $conexion->prepare("DELETE FROM mascotas WHERE id = ?");
             $stmt->bind_param("i", $id);
             $stmt->execute();
+            $eliminadas = $stmt->affected_rows;
             $stmt->close();
-        }
 
-        echo json_encode(["exito" => true, "mensaje" => "Animal eliminado correctamente"]);
+            if ($eliminadas === 0) {
+                $conexion->rollback();
+                http_response_code(404);
+                echo json_encode(["exito" => false, "mensaje" => "No se encontró la mascota para eliminar."]);
+                exit();
+            }
+
+            $conexion->commit();
+            echo json_encode(["exito" => true, "mensaje" => "Mascota eliminada correctamente."]);
+        } catch (Throwable $e) {
+            $conexion->rollback();
+            error_log('PetMatch animal deletion failed: ' . $e->getMessage());
+            http_response_code(500);
+            echo json_encode(["exito" => false, "mensaje" => "No se pudo eliminar la mascota por un error de base de datos."]);
+        }
         break;
 }
 

@@ -116,10 +116,10 @@ import { MascotaModalComponent } from '../mascota-modal/mascota-modal.component'
         <div class="tab-segment-wrapper">
           <div class="custom-tab-bar">
             <button type="button" class="tab-btn" [class.active]="pestanaActiva === 'usuarios'" (click)="seleccionarPestana('usuarios')">
-              👥 Usuarios ({{ usuarios.length }})
+              👥 Usuarios
             </button>
             <button type="button" class="tab-btn" [class.active]="pestanaActiva === 'informes'" (click)="seleccionarPestana('informes')">
-              📑 Informes Recientes ({{ totalInformes }})
+              📑 Informes Recientes
             </button>
           </div>
         </div>
@@ -132,7 +132,7 @@ import { MascotaModalComponent } from '../mascota-modal/mascota-modal.component'
           </div>
 
           <div class="section-title-row">
-            <h3>Usuarios Registrados ({{ usuarios.length }})</h3>
+            <h3>Usuarios Registrados</h3>
             <button class="pm-btn-primary small-btn" (click)="consultarTodo()">
               <ion-icon name="refresh-outline"></ion-icon> Consultar
             </button>
@@ -144,7 +144,7 @@ import { MascotaModalComponent } from '../mascota-modal/mascota-modal.component'
               <button class="pm-btn-primary small-btn" (click)="consultarTodo()">Consultar Nuevamente</button>
             </div>
 
-            <div *ngFor="let u of usuarios" class="user-card" [class.admin-card]="u.rol === 'admin'">
+            <div *ngFor="let u of usuarios; trackBy: trackByUsuarioId" class="user-card" [class.admin-card]="u.rol === 'admin'">
               <div class="user-info">
                 <div class="user-main">
                   <span class="role-tag" [class.admin]="u.rol === 'admin'" [class.requesting]="u.solicita_admin == 1">
@@ -229,7 +229,7 @@ import { MascotaModalComponent } from '../mascota-modal/mascota-modal.component'
           </div>
 
           <div class="section-title-row">
-            <h3>Informes Recientes ({{ totalInformes }})</h3>
+            <h3>Informes Recientes</h3>
             <button class="pm-btn-primary small-btn" type="button" (click)="consultarTodo()">
               <ion-icon name="refresh-outline"></ion-icon> Consultar
             </button>
@@ -241,7 +241,7 @@ import { MascotaModalComponent } from '../mascota-modal/mascota-modal.component'
               <button class="pm-btn-primary small-btn" (click)="consultarTodo()">Consultar Nuevamente</button>
             </div>
 
-            <div *ngFor="let r of reportes" class="informe-card" (click)="verDetalleReporte(r)" style="cursor: pointer;">
+            <div *ngFor="let r of reportes; trackBy: trackByReporteId" class="informe-card" (click)="verDetalleReporte(r)" style="cursor: pointer;">
               <div class="informe-header">
                 <div>
                   <span class="tipo-tag">{{ r.tipo_reporte || 'avistamiento' }}</span>
@@ -720,13 +720,17 @@ export class AdminUsersModalComponent implements OnInit {
     this.consultarTodo();
   }
 
-  ionViewWillEnter() {
-    this.consultarTodo();
-  }
-
   seleccionarPestana(pestana: 'usuarios' | 'informes') {
     this.pestanaActiva = pestana;
     this.cdr.detectChanges();
+  }
+
+  trackByUsuarioId(_index: number, usuario: Usuario): number {
+    return usuario.id;
+  }
+
+  trackByReporteId(index: number, reporte: Avistamiento): number {
+    return reporte.id ?? index;
   }
 
   cambiarPestana(event: any) {

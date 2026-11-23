@@ -382,7 +382,28 @@ switch ($method) {
         $mascota_id = isset($input['mascota_id']) ? intval($input['mascota_id']) : (isset($input['animal_id']) ? intval($input['animal_id']) : 0);
         $usuario_id = intval($currentUser['id']);
         $formulario = isset($input['formulario']) ? $input['formulario'] : [];
-        $mensaje = is_array($formulario) ? json_encode($formulario, JSON_UNESCAPED_UNICODE) : (string)$formulario;
+        if (!is_array($formulario)) {
+            http_response_code(400);
+            echo json_encode(["exito" => false, "mensaje" => "El formulario de adopción no es válido."]);
+            exit();
+        }
+
+        $documento = isset($formulario['documento']) && is_string($formulario['documento']) ? $formulario['documento'] : '';
+        if (!preg_match('/^(\d{8}|\d{10})$/D', $documento)) {
+            http_response_code(400);
+            echo json_encode(["exito" => false, "mensaje" => "El documento debe tener exactamente 8 o 10 dígitos, sin espacios ni puntos."]);
+            exit();
+        }
+
+        $telefono = isset($formulario['telefono']) && is_string($formulario['telefono']) ? trim($formulario['telefono']) : '';
+        $telefonoNormalizado = preg_replace('/[\s().-]/', '', $telefono);
+        if (!preg_match('/^(?:\+?57)?3\d{9}$/', $telefonoNormalizado)) {
+            http_response_code(400);
+            echo json_encode(["exito" => false, "mensaje" => "Ingresa un celular colombiano válido de 10 dígitos, opcionalmente con +57."]);
+            exit();
+        }
+
+        $mensaje = json_encode($formulario, JSON_UNESCAPED_UNICODE);
 
         if ($mascota_id <= 0) {
             echo json_encode(["exito" => false, "mensaje" => "Mascota no especificada"]);

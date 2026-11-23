@@ -75,6 +75,7 @@ export class InicioPage implements OnInit {
 
   estadisticas: Estadisticas | null = null;
   conteoNotificacionesNoLeidas = 0;
+  eliminandoMascotaId: number | null = null;
 
   get totalMascotasDisponibles(): number {
     return this.mascotas.filter(m => m.estado === 'Disponible para adopción').length;
@@ -280,8 +281,6 @@ export class InicioPage implements OnInit {
       this.cdr.detectChanges();
     });
 
-    // Carga automática inicial sin requerir clics
-    this.consultarDatosYEstadisticas();
   }
 
   ionViewWillEnter() {
@@ -315,6 +314,10 @@ export class InicioPage implements OnInit {
     this.otraEspecieSeleccionada = '';
     this.otrosAbierto = false;
     this.mascotasService.cargarMascotas(catId, this.busqueda);
+  }
+
+  trackByMascotaId(_index: number, mascota: Mascota): number {
+    return mascota.id;
   }
 
   toggleOtros() {
@@ -368,10 +371,6 @@ export class InicioPage implements OnInit {
       componentProps: { mascota },
       cssClass: 'modal-mascota'
     });
-    modal.onDidDismiss().then(() => {
-      this.consultarDatosYEstadisticas();
-      this.cdr.detectChanges();
-    });
     await modal.present();
   }
 
@@ -386,10 +385,6 @@ export class InicioPage implements OnInit {
     const modal = await this.modalCtrl.create({
       component: AdminCrudModalComponent,
       cssClass: 'modal-registrar-mascota'
-    });
-    modal.onDidDismiss().then((res) => {
-      this.consultarDatosYEstadisticas();
-      this.cdr.detectChanges();
     });
     await modal.present();
   }
@@ -407,29 +402,35 @@ export class InicioPage implements OnInit {
       componentProps: { mascotaExistente: mascota },
       cssClass: 'modal-registrar-mascota'
     });
-    modal.onDidDismiss().then((res) => {
-      this.consultarDatosYEstadisticas();
-      this.cdr.detectChanges();
-    });
     await modal.present();
   }
 
   // Eliminar Mascota (CRUD Admin Estricto)
   eliminarMascotaDirecto(event: Event, mascota: Mascota) {
     event.stopPropagation();
+    if (this.eliminandoMascotaId !== null) return;
     if (!this.authService.esAdmin) {
       alert('Solo el Administrador puede eliminar registros.');
       return;
     }
 
     if (confirm(`¿Eliminar definitivamente el registro de ${mascota.nombre}?`)) {
-      this.mascotasService.eliminarMascota(mascota.id).subscribe((res: any) => {
-        if (res && res.exito === false) {
-          alert('Error al eliminar: ' + res.mensaje);
-        } else {
-          alert('Mascota eliminada del registro.');
-          this.consultarDatosYEstadisticas();
+      this.eliminandoMascotaId = mascota.id;
+      this.mascotasService.eliminarMascota(mascota.id).subscribe({
+        next: (res: any) => {
+          this.eliminandoMascotaId = null;
+          if (res?.exito !== true) {
+            alert('Error al eliminar: ' + (res?.mensaje || 'El servidor no confirmó la eliminación.'));
+          } else {
+            this.mascotas = this.mascotas.filter(item => item.id !== mascota.id);
+            this.cdr.detectChanges();
+            alert('Mascota eliminada del registro.');
+          }
+        },
+        error: err => {
+          this.eliminandoMascotaId = null;
           this.cdr.detectChanges();
+          alert('Error al eliminar: ' + (err?.error?.mensaje || 'No se pudo completar la solicitud.'));
         }
       });
     }
@@ -448,10 +449,6 @@ export class InicioPage implements OnInit {
       componentProps: { mascota },
       cssClass: 'modal-revision'
     });
-    modal.onDidDismiss().then(() => {
-      this.consultarDatosYEstadisticas();
-      this.cdr.detectChanges();
-    });
     await modal.present();
   }
 
@@ -466,7 +463,6 @@ export class InicioPage implements OnInit {
       if (this.usuarioActual && this.usuarioActual.id) {
         this.mascotasService.obtenerNotificaciones(this.usuarioActual.id).subscribe();
       }
-      this.consultarDatosYEstadisticas();
       this.cdr.detectChanges();
     });
     await modal.present();
@@ -492,7 +488,6 @@ export class InicioPage implements OnInit {
       if (this.usuarioActual?.id) {
         this.mascotasService.obtenerNotificaciones(this.usuarioActual.id).subscribe();
       }
-      this.consultarDatosYEstadisticas();
       this.cdr.detectChanges();
     });
     await modal.present();
@@ -503,10 +498,6 @@ export class InicioPage implements OnInit {
     const modal = await this.modalCtrl.create({
       component: ReporteModalComponent,
       cssClass: 'modal-reporte'
-    });
-    modal.onDidDismiss().then(() => {
-      this.consultarDatosYEstadisticas();
-      this.cdr.detectChanges();
     });
     await modal.present();
   }

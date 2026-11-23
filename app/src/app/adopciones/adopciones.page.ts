@@ -1,4 +1,4 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ModalController, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent } from '@ionic/angular';
@@ -16,7 +16,7 @@ import { MascotaModalComponent } from '../components/mascota-modal/mascota-modal
   standalone: true,
   imports: [CommonModule, FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent]
 })
-export class AdopcionesPage implements OnInit {
+export class AdopcionesPage {
   reportes: Avistamiento[] = [];
 
   constructor(
@@ -28,12 +28,12 @@ export class AdopcionesPage implements OnInit {
     addIcons({ addCircleOutline, alertCircleOutline, locationOutline, trashOutline, refreshOutline });
   }
 
-  ngOnInit() {
+  ionViewWillEnter() {
     this.cargarReportes();
   }
 
-  ionViewWillEnter() {
-    this.cargarReportes();
+  trackByReporteId(index: number, reporte: Avistamiento): number {
+    return reporte.id ?? index;
   }
 
   cargarReportes() {
@@ -95,7 +95,9 @@ export class AdopcionesPage implements OnInit {
       component: ReporteModalComponent,
       cssClass: 'modal-reporte'
     });
-    modal.onDidDismiss().then(() => this.cargarReportes());
+    modal.onDidDismiss().then(result => {
+      if (result.data?.reload) this.cargarReportes();
+    });
     await modal.present();
   }
 

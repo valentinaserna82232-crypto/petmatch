@@ -80,12 +80,21 @@ switch ($action) {
                 }
                 $rolNormalizado = ($row['rol'] === 'administrador' || $row['rol'] === 'admin') ? 'admin' : 'usuario';
 
+                if ($solicitaAccesoAdmin && $rolNormalizado !== 'admin') {
+                    echo json_encode([
+                        "exito" => false,
+                        "mensaje" => "Esta cuenta no tiene permisos de administrador."
+                    ]);
+                    $stmt->close();
+                    break;
+                }
+
                 if ($rolNormalizado === 'admin' && (!$solicitaAccesoAdmin || $ADMIN_PIN === '' || !hash_equals($ADMIN_PIN, $pinIngresado))) {
                     echo json_encode([
                         "exito" => false,
                         "requiere_pin" => true,
                         "mensaje" => $ADMIN_PIN === ''
-                            ? "El acceso administrador no está configurado en el servidor."
+                            ? "El acceso administrador no está configurado. Define ADMIN_PIN en api/.env."
                             : "Credenciales de administrador incorrectas."
                     ]);
                     $stmt->close();
@@ -123,7 +132,7 @@ switch ($action) {
     case 'register':
         $nombre = isset($data['nombre']) ? trim($data['nombre']) : '';
         $apellido = isset($data['apellido']) ? trim($data['apellido']) : '';
-        $documento = isset($data['documento']) ? trim($data['documento']) : '';
+        $documento = isset($data['documento']) && is_string($data['documento']) ? $data['documento'] : '';
         $correo = isset($data['correo']) ? trim($data['correo']) : '';
         $telefono = isset($data['telefono']) ? trim($data['telefono']) : '';
         $ciudad = isset($data['ciudad']) ? trim($data['ciudad']) : '';
@@ -144,8 +153,9 @@ switch ($action) {
             echo json_encode(["exito" => false, "mensaje" => "La contraseña no cumple con los requisitos mínimos (8 caracteres, mayúscula, minúscula, número y carácter especial)"]);
             exit();
         }
-        if (empty($telefono)) {
-            echo json_encode(["exito" => false, "mensaje" => "El teléfono es obligatorio"]);
+        $telefonoNormalizado = preg_replace('/[\s().-]/', '', $telefono);
+        if (!preg_match('/^(?:\+?57)?3\d{9}$/', $telefonoNormalizado)) {
+            echo json_encode(["exito" => false, "mensaje" => "Ingresa un celular colombiano válido de 10 dígitos, opcionalmente con +57"]);
             exit();
         }
         if (empty($ciudad)) {
@@ -153,9 +163,9 @@ switch ($action) {
             exit();
         }
 
-        // Validación del documento de identidad: solo dígitos, entre 3 y 10
-        if (empty($documento) || !preg_match('/^\d{3,10}$/', $documento)) {
-            echo json_encode(["exito" => false, "mensaje" => "El documento de identidad debe contener entre 3 y 10 dígitos numéricos"]);
+        // El documento se conserva como texto para preservar ceros iniciales.
+        if (!preg_match('/^(\d{8}|\d{10})$/D', $documento)) {
+            echo json_encode(["exito" => false, "mensaje" => "El documento de identidad debe tener exactamente 8 o 10 dígitos numéricos"]);
             exit();
         }
 

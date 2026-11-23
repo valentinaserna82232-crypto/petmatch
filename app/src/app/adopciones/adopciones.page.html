@@ -22,14 +22,14 @@
     </div>
 
     <div class="section-title">
-      <h3>Informes Recientes ({{ reportes.length }})</h3>
+      <h3>Informes Recientes</h3>
       <button class="small-btn pm-btn-white" type="button" (click)="cargarReportes()">
         <ion-icon name="refresh-outline"></ion-icon> Consultar
       </button>
     </div>
 
     <div class="reportes-list">
-      <div *ngFor="let r of reportes; let i = index" 
+      <div *ngFor="let r of reportes; let i = index; trackBy: trackByReporteId"
            class="reporte-card animate-slide-up stagger-{{(i % 5) + 1}}" 
            (click)="verDetalleReporte(r)" 
            style="cursor: pointer;">

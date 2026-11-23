@@ -169,11 +169,7 @@ export class MascotasService {
     }
   }
 
-  constructor(private http: HttpClient) {
-    this.cargarMascotas();
-    this.cargarAvistamientos();
-    this.cargarEstadisticas().subscribe();
-  }
+  constructor(private http: HttpClient) {}
 
   public cargarEstadisticas(): Observable<Estadisticas> {
     const ts = new Date().getTime();
@@ -441,16 +437,20 @@ export class MascotasService {
 
   // 3. ELIMINAR MASCOTA (DELETE)
   public eliminarMascota(id: number): Observable<any> {
-    const userId = this.getUsuarioActualId();
-    return this.http.delete<any>(`${this.apiMascotasUrl}?id=${id}&usuario_solicitante_id=${userId}`).pipe(
-      tap(() => {
-        this.cargarMascotas();
+    return this.http.delete<any>(`${this.apiMascotasUrl}?id=${id}`, { withCredentials: true }).pipe(
+      tap(res => {
+        if (res?.exito !== true) return;
+        this.saveLocalMascotas(this.mascotasSubject.value.filter(mascota => mascota.id !== id));
         this.cargarEstadisticas().subscribe();
       }),
       catchError(err => {
         console.error('Error del servidor al eliminar:', err);
-        const msg = err.error?.mensaje || err.message || 'Error desconocido';
-        return of({ exito: false, mensaje: 'Error del servidor: ' + msg });
+        const msg = typeof err.error?.mensaje === 'string'
+          ? err.error.mensaje
+          : err.status === 0
+            ? 'No se pudo conectar con el servidor. Verifica la conexión e inténtalo de nuevo.'
+            : 'No se pudo eliminar la mascota. Inténtalo de nuevo.';
+        return of({ exito: false, mensaje: msg });
       })
     );
   }

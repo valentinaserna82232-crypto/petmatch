@@ -1,7 +1,7 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { IonHeader, IonToolbar, IonTitle, IonContent, IonIcon, IonBadge, ModalController } from '@ionic/angular';
+import { IonHeader, IonToolbar, IonTitle, IonContent, IonIcon, IonBadge, IonSpinner, ModalController } from '@ionic/angular';
 import { SeguimientoService, Adopcion, Seguimiento } from '../services/seguimiento.service';
 import { AuthService } from '../services/auth.service';
 import { MascotasService } from '../services/mascotas.service';
@@ -16,12 +16,14 @@ import { MascotaModalComponent } from '../components/mascota-modal/mascota-modal
   templateUrl: './seguimiento.page.html',
   styleUrls: ['./seguimiento.page.scss'],
   standalone: true,
-  imports: [CommonModule, FormsModule, IonHeader, IonToolbar, IonTitle, IonContent, IonIcon, IonBadge]
+  imports: [CommonModule, FormsModule, IonHeader, IonToolbar, IonTitle, IonContent, IonIcon, IonBadge, IonSpinner]
 })
-export class SeguimientoPage implements OnInit {
+export class SeguimientoPage {
   adopciones: Adopcion[] = [];
   todasLasSolicitudes: Adopcion[] = [];
   vistaActual: 'mis-adopciones' | 'admin-solicitudes' = 'mis-adopciones';
+  cargandoSolicitudes = false;
+  errorSolicitudes: string | null = null;
 
   constructor(
     private seguimientoService: SeguimientoService,
@@ -33,12 +35,12 @@ export class SeguimientoPage implements OnInit {
     addIcons({ calendarOutline, checkmarkCircleOutline, ellipseOutline, alertCircleOutline, timeOutline, closeCircleOutline, lockClosedOutline });
   }
 
-  ngOnInit() {
+  ionViewWillEnter() {
     this.cargarDatos();
   }
 
-  ionViewWillEnter() {
-    this.cargarDatos();
+  trackByAdopcionId(_index: number, adopcion: Adopcion): number {
+    return adopcion.id;
   }
 
   cargarDatos() {
@@ -49,17 +51,47 @@ export class SeguimientoPage implements OnInit {
         this.cdr.detectChanges();
       });
 
-      if (this.authService.esAdmin) {
-        this.seguimientoService.obtenerTodasLasAdopciones().subscribe(data => {
-           this.todasLasSolicitudes = data.sort((a, b) => b.id - a.id);
-           this.cdr.detectChanges();
-        });
+      if (this.authService.esAdmin && this.vistaActual === 'admin-solicitudes') {
+        this.cargarSolicitudesAdmin();
       }
     } else {
       this.adopciones = [];
       this.todasLasSolicitudes = [];
+      this.cargandoSolicitudes = false;
+      this.errorSolicitudes = null;
       this.cdr.detectChanges();
     }
+  }
+
+  cargarSolicitudesAdmin() {
+    this.cargandoSolicitudes = true;
+    this.errorSolicitudes = null;
+    this.cdr.detectChanges();
+
+    this.seguimientoService.obtenerTodasLasAdopciones().subscribe({
+      next: data => {
+        if (!Array.isArray(data)) {
+          this.todasLasSolicitudes = [];
+          this.errorSolicitudes = 'El servidor respondió con un formato inesperado. Intenta consultar de nuevo.';
+          this.cargandoSolicitudes = false;
+          this.cdr.detectChanges();
+          return;
+        }
+        this.todasLasSolicitudes = data.sort((a, b) => b.id - a.id);
+        this.cargandoSolicitudes = false;
+        this.cdr.detectChanges();
+      },
+      error: err => {
+        this.todasLasSolicitudes = [];
+        this.cargandoSolicitudes = false;
+        this.errorSolicitudes = err.status === 401
+          ? 'Tu sesión ya no está activa. Inicia sesión nuevamente para consultar las solicitudes.'
+          : err.status === 403
+            ? 'Tu cuenta no tiene permisos de administrador para consultar las solicitudes.'
+            : 'No se pudieron cargar las solicitudes. Verifica la conexión e inténtalo de nuevo.';
+        this.cdr.detectChanges();
+      }
+    });
   }
 
   get solicitudesPendientes() {
@@ -105,6 +137,9 @@ export class SeguimientoPage implements OnInit {
 
   seleccionarVista(vista: 'mis-adopciones' | 'admin-solicitudes') {
     this.vistaActual = vista;
+    if (vista === 'admin-solicitudes' && this.authService.esAdmin) {
+      this.cargarSolicitudesAdmin();
+    }
     this.cdr.detectChanges();
   }
 

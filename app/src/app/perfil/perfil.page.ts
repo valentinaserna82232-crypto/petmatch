@@ -100,12 +100,7 @@ export class PerfilPage implements OnInit {
       if (res.exito) {
         alert('Perfil actualizado correctamente.');
         this.modoEdicion = false;
-        // Update local user state
-        const updatedUser = { ...this.authService.usuarioActual, ...this.usuarioEditado };
-        localStorage.setItem('petmatch_user', JSON.stringify(updatedUser));
-        // We can reload the window or manually update the subject, but authService doesn't expose a method to update the subject directly easily from outside.
-        // I will use setRole to indirectly update or just reload.
-        window.location.reload();
+        this.authService.actualizarUsuarioActual(this.usuarioEditado);
       } else {
         alert('Error al actualizar el perfil: ' + res.mensaje);
       }
