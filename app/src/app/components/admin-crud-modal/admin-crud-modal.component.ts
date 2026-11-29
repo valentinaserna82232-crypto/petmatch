@@ -1,4 +1,4 @@
-import { Component, Input, OnInit, ElementRef, ViewChild } from '@angular/core';
+import { Component, Input, OnInit, ElementRef, ViewChild, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AlertController, ModalController, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent } from '@ionic/angular';
@@ -79,8 +79,13 @@ import { AuthService } from '../../services/auth.service';
 
         <div class="form-group col-span-2">
           <label>Ubicación / Ciudad</label>
-          <div style="display: flex; gap: 8px;">
-            <input type="text" [(ngModel)]="form.ubicacion" placeholder="Ej: Rionegro, Medellín, Bogotá..." class="pm-input" style="flex: 1;" />
+          <div style="display: flex; gap: 8px; position: relative;">
+            <input type="text" [(ngModel)]="form.ubicacion" (ngModelChange)="buscarSugerenciasUbicacion($event)" placeholder="Ej: Rionegro, Medellín, Bogotá..." class="pm-input" style="flex: 1;" autocomplete="street-address" />
+            <div *ngIf="sugerenciasUbicacion.length" style="position: absolute; z-index: 20; top: 44px; left: 0; right: 48px; max-height: 220px; overflow-y: auto; background: #fff; border: 1px solid #D0D5DD; border-radius: 10px; box-shadow: 0 10px 24px rgba(16,24,40,.12);">
+              <button *ngFor="let sugerencia of sugerenciasUbicacion" type="button" (click)="seleccionarSugerenciaUbicacion(sugerencia)" style="width: 100%; text-align: left; border: 0; border-bottom: 1px solid #EEF2F6; background: #fff; padding: 10px 12px; color: #344054; cursor: pointer;">
+                {{ sugerencia.display_name }}
+              </button>
+            </div>
             <button type="button" class="pm-btn-outline" (click)="abrirMapaUbicacion()" style="padding: 0 16px; border-radius: 12px; display: flex; align-items: center; justify-content: center; border: 1px solid #D0D5DD; background: #fff; cursor: pointer;" title="Seleccionar en el mapa">
               <ion-icon name="location-outline" style="font-size: 1.2rem; color: var(--color-primary);"></ion-icon>
             </button>
@@ -388,6 +393,8 @@ export class AdminCrudModalComponent implements OnInit {
   especieEspecifica = '';
   imagenPreview: string | null = null;
   subiendoImagen = false;
+  sugerenciasUbicacion: Array<{ display_name: string; lat: string; lon: string }> = [];
+  private temporizadorUbicacion: ReturnType<typeof setTimeout> | undefined;
 
   form: any = {
     nombre: '',
@@ -411,7 +418,8 @@ export class AdminCrudModalComponent implements OnInit {
     private modalCtrl: ModalController,
     private alertCtrl: AlertController,
     private mascotasService: MascotasService,
-    public authService: AuthService
+    public authService: AuthService,
+    private cdr: ChangeDetectorRef
   ) {
     addIcons({ closeCircleOutline, saveOutline, trashOutline, cloudUploadOutline, imageOutline, locationOutline });
   }
@@ -639,6 +647,35 @@ export class AdminCrudModalComponent implements OnInit {
         });
       }
     }
+  }
+
+  buscarSugerenciasUbicacion(texto: string) {
+    this.form.ubicacion = texto;
+    this.sugerenciasUbicacion = [];
+    if (this.temporizadorUbicacion) clearTimeout(this.temporizadorUbicacion);
+
+    const consulta = texto.trim();
+    if (consulta.length < 3) return;
+
+    this.temporizadorUbicacion = setTimeout(async () => {
+      try {
+        const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&accept-language=es&countrycodes=co&limit=5&q=${encodeURIComponent(consulta)}`;
+        const response = await fetch(url);
+        const resultados = await response.json();
+        this.sugerenciasUbicacion = Array.isArray(resultados) ? resultados : [];
+        this.cdr.detectChanges();
+      } catch {
+        this.sugerenciasUbicacion = [];
+      }
+    }, 400);
+  }
+
+  seleccionarSugerenciaUbicacion(sugerencia: { display_name: string; lat: string; lon: string }) {
+    this.form.ubicacion = sugerencia.display_name;
+    this.form.lat = Number(sugerencia.lat);
+    this.form.lng = Number(sugerencia.lon);
+    this.sugerenciasUbicacion = [];
+    this.cdr.detectChanges();
   }
 
   async abrirMapaUbicacion() {

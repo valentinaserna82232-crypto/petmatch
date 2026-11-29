@@ -1,6 +1,7 @@
 import { Component, OnInit, OnDestroy, AfterViewInit, ChangeDetectorRef, ElementRef, Input, NgZone, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import { 
   IonHeader, 
   IonToolbar, 
@@ -16,6 +17,8 @@ import { filterOutline, refreshOutline, locationOutline, optionsOutline, closeOu
 import * as L from 'leaflet';
 import { MascotasService, Mascota } from '../services/mascotas.service';
 import { MascotaModalComponent } from '../components/mascota-modal/mascota-modal.component';
+import { LugarAyudaDetalleModalComponent } from '../components/lugar-ayuda-detalle-modal/lugar-ayuda-detalle-modal.component';
+import { CATEGORIAS_AYUDA, CategoriaAyuda, LugarAyuda, RedAyudaService } from '../services/red-ayuda.service';
 
 // Define marker colors based on category
 const CATEGORY_COLORS: { [key: string]: string } = {
@@ -45,6 +48,7 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
   @ViewChild('mapContainer') mapContainer: ElementRef<HTMLDivElement> | undefined;
   map: L.Map | undefined;
   markerClusterGroup: L.LayerGroup | undefined;
+  helpMarkerLayer: L.LayerGroup | undefined;
   userMarker: L.Marker | undefined;
   userCircle: L.Circle | undefined;
   userLat: number | undefined;
@@ -52,6 +56,21 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
   
   mascotas: Mascota[] = [];
   mapMarkers: MapMarker[] = [];
+  lugaresAyuda: LugarAyuda[] = [];
+  readonly categoriasAyuda = CATEGORIAS_AYUDA;
+  mostrarLugaresAyuda = true;
+  filtrosLugarAyuda: Record<CategoriaAyuda, boolean> = {
+    fundacion: true,
+    veterinaria: true,
+    hogar_paso: true,
+    policia_ambiental: true,
+    gelma: true,
+    centro_atencion: true,
+    otros: true
+  };
+  errorLugaresAyuda = '';
+  private marcadoresAyuda = new Map<number, L.Marker>();
+  private lugarAyudaPendienteId: number | null = null;
   
   // Filters
   filtroEspecie: string = 'Todas';
@@ -65,12 +84,18 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
   @Input() startLat: number | undefined;
   @Input() startLng: number | undefined;
   selectionMarker: L.Marker | undefined;
+  busquedaDireccion = '';
+  sugerenciasMapa: Array<{ display_name: string; lat: string; lon: string }> = [];
+  private temporizadorMapa: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private mascotasService: MascotasService,
+    private redAyudaService: RedAyudaService,
     private modalCtrl: ModalController,
     private cdr: ChangeDetectorRef,
-    private ngZone: NgZone
+    private ngZone: NgZone,
+    private route: ActivatedRoute,
+    private router: Router
   ) {
     addIcons({ filterOutline, refreshOutline, locationOutline, optionsOutline, closeOutline });
   }
@@ -83,6 +108,28 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
       this.renderMarkers();
       this.cdr.detectChanges();
     });
+
+    this.route.queryParamMap.subscribe(params => {
+      const id = Number(params.get('lugarAyuda'));
+      this.lugarAyudaPendienteId = Number.isInteger(id) && id > 0 ? id : null;
+      this.centrarLugarAyudaPendiente();
+    });
+
+    if (!this.modoSeleccion) {
+      this.redAyudaService.listar().subscribe({
+        next: lugares => {
+          this.lugaresAyuda = lugares;
+          this.errorLugaresAyuda = '';
+          this.renderHelpMarkers();
+          this.centrarLugarAyudaPendiente();
+          this.cdr.detectChanges();
+        },
+        error: error => {
+          this.errorLugaresAyuda = error?.error?.mensaje || 'No se pudieron cargar los lugares de ayuda.';
+          this.cdr.detectChanges();
+        }
+      });
+    }
   }
 
   ngAfterViewInit() {
@@ -107,6 +154,7 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
   }
 
   ngOnDestroy() {
+    if (this.temporizadorMapa) clearTimeout(this.temporizadorMapa);
     if (this.map) {
       this.map.remove();
       this.map = undefined;
@@ -181,6 +229,19 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
     });
   }
 
+  get filteredLugaresAyuda(): LugarAyuda[] {
+    if (!this.mostrarLugaresAyuda) return [];
+    return this.lugaresAyuda.filter(lugar =>
+      this.filtrosLugarAyuda[lugar.categoria] &&
+      lugar.lat !== null && lugar.lng !== null &&
+      Number.isFinite(lugar.lat) && Number.isFinite(lugar.lng)
+    );
+  }
+
+  get lugaresAyudaSinCoordenadas(): number {
+    return this.lugaresAyuda.filter(lugar => lugar.lat === null || lugar.lng === null).length;
+  }
+
   initMap() {
     const mapElement = this.mapContainer?.nativeElement;
     if (!mapElement || this.map) return;
@@ -202,6 +263,9 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
     }).addTo(this.map);
     
     this.markerClusterGroup = L.layerGroup().addTo(this.map);
+    if (!this.modoSeleccion) {
+      this.helpMarkerLayer = L.layerGroup().addTo(this.map);
+    }
     
     // Fix for Leaflet default icon issues in Angular/Webpack
     const iconRetinaUrl = 'assets/marker-icon-2x.png';
@@ -228,6 +292,8 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
       });
     } else {
       this.renderMarkers();
+      this.renderHelpMarkers();
+      this.centrarLugarAyudaPendiente();
     }
   }
 
@@ -244,6 +310,38 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
       });
     }
     this.cdr.detectChanges();
+  }
+
+  buscarDireccionEnMapa(texto: string) {
+    this.busquedaDireccion = texto;
+    this.sugerenciasMapa = [];
+    if (this.temporizadorMapa) clearTimeout(this.temporizadorMapa);
+
+    const consulta = texto.trim();
+    if (consulta.length < 3) return;
+
+    this.temporizadorMapa = setTimeout(async () => {
+      try {
+        const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&accept-language=es&countrycodes=co&limit=5&q=${encodeURIComponent(consulta)}`;
+        const response = await fetch(url);
+        const resultados = await response.json();
+        this.sugerenciasMapa = Array.isArray(resultados) ? resultados : [];
+        this.cdr.detectChanges();
+      } catch {
+        this.sugerenciasMapa = [];
+      }
+    }, 400);
+  }
+
+  seleccionarDireccionEnMapa(sugerencia: { display_name: string; lat: string; lon: string }) {
+    const lat = Number(sugerencia.lat);
+    const lng = Number(sugerencia.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+    this.busquedaDireccion = sugerencia.display_name;
+    this.sugerenciasMapa = [];
+    this.map?.setView([lat, lng], 16);
+    this.colocarMarcadorSeleccion(lat, lng);
   }
 
   cancelarSeleccion() {
@@ -420,6 +518,122 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
     });
   }
 
+  private createHelpIcon(color: string): L.DivIcon {
+    return L.divIcon({
+      className: 'help-place-marker',
+      html: `<span class="help-place-marker__shape" style="--help-marker-color:${color}" aria-hidden="true">♥</span>`,
+      iconSize: [36, 36],
+      iconAnchor: [18, 18],
+      popupAnchor: [0, -18]
+    });
+  }
+
+  private createHelpPopup(lugar: LugarAyuda, color: string): HTMLElement {
+    const popup = document.createElement('div');
+    popup.className = 'help-map-popup';
+
+    const badge = document.createElement('span');
+    badge.className = 'help-map-popup__category';
+    badge.style.backgroundColor = color;
+    badge.textContent = this.nombreCategoriaAyuda(lugar.categoria);
+
+    const title = document.createElement('h3');
+    title.textContent = lugar.nombre;
+
+    const address = document.createElement('p');
+    address.textContent = [lugar.direccion, lugar.barrio_vereda, lugar.municipio, lugar.departamento].filter(Boolean).join(', ');
+    popup.append(badge, title, address);
+
+    if (lugar.telefono) {
+      const phone = document.createElement('a');
+      phone.href = `tel:${lugar.telefono}`;
+      phone.textContent = lugar.telefono;
+      popup.append(phone);
+    }
+
+    const description = document.createElement('p');
+    description.textContent = lugar.descripcion;
+    popup.append(description);
+
+    const actions = document.createElement('div');
+    actions.className = 'help-map-popup__actions';
+    const details = document.createElement('button');
+    details.type = 'button';
+    details.textContent = 'Ver detalles';
+    details.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.ngZone.run(() => void this.abrirDetalleLugar(lugar));
+    });
+
+    const directions = document.createElement('a');
+    directions.href = `https://www.google.com/maps/dir/?api=1&destination=${lugar.lat},${lugar.lng}`;
+    directions.target = '_blank';
+    directions.rel = 'noopener noreferrer';
+    directions.textContent = 'Indicaciones';
+    actions.append(details, directions);
+    popup.append(actions);
+    return popup;
+  }
+
+  renderHelpMarkers() {
+    if (!this.map || !this.helpMarkerLayer || this.modoSeleccion) return;
+    this.helpMarkerLayer.clearLayers();
+    this.marcadoresAyuda.clear();
+
+    for (const lugar of this.filteredLugaresAyuda) {
+      if (lugar.lat === null || lugar.lng === null) continue;
+      const color = this.colorCategoriaAyuda(lugar.categoria);
+      const marker = L.marker([lugar.lat, lugar.lng], { icon: this.createHelpIcon(color) });
+      marker.bindPopup(this.createHelpPopup(lugar, color));
+      this.helpMarkerLayer.addLayer(marker);
+      this.marcadoresAyuda.set(lugar.id, marker);
+    }
+  }
+
+  private centrarLugarAyudaPendiente() {
+    const id = this.lugarAyudaPendienteId;
+    if (id === null || !this.map || this.modoSeleccion) return;
+    const lugar = this.lugaresAyuda.find(item => item.id === id);
+    if (!lugar || lugar.lat === null || lugar.lng === null) return;
+
+    this.mostrarLugaresAyuda = true;
+    this.filtrosLugarAyuda[lugar.categoria] = true;
+    this.renderHelpMarkers();
+    const marker = this.marcadoresAyuda.get(id);
+    if (!marker) return;
+
+    this.map.setView([lugar.lat, lugar.lng], 16);
+    marker.openPopup();
+    this.lugarAyudaPendienteId = null;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { lugarAyuda: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
+    });
+  }
+
+  cambiarFiltroLugarAyuda(categoria: CategoriaAyuda, event: Event) {
+    this.filtrosLugarAyuda[categoria] = (event.target as HTMLInputElement).checked;
+    this.renderHelpMarkers();
+    this.cdr.detectChanges();
+  }
+
+  nombreCategoriaAyuda(categoria: CategoriaAyuda): string {
+    return this.categoriasAyuda.find(item => item.id === categoria)?.nombre || 'Otros';
+  }
+
+  colorCategoriaAyuda(categoria: CategoriaAyuda): string {
+    return this.categoriasAyuda.find(item => item.id === categoria)?.color || '#64748b';
+  }
+
+  contarLugaresAyuda(categoria: CategoriaAyuda): number {
+    return this.lugaresAyuda.filter(lugar =>
+      lugar.categoria === categoria && lugar.lat !== null && lugar.lng !== null
+    ).length;
+  }
+
   formatCategoryName(cat: string): string {
     switch (cat) {
       case 'adopcion': return 'En Adopción';
@@ -434,6 +648,7 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
   aplicarFiltros() {
     this.filtrosAbiertos = false;
     this.renderMarkers();
+    this.renderHelpMarkers();
     this.cdr.detectChanges();
   }
 
@@ -441,6 +656,10 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
     this.filtroEspecie = 'Todas';
     this.filtroZona = 'Todas';
     this.filtroEstado = 'Todos';
+    this.mostrarLugaresAyuda = true;
+    for (const categoria of this.categoriasAyuda) {
+      this.filtrosLugarAyuda[categoria.id] = true;
+    }
     this.aplicarFiltros();
   }
 
@@ -453,6 +672,15 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
       component: MascotaModalComponent,
       componentProps: { mascota },
       cssClass: 'modal-mascota'
+    });
+    await modal.present();
+  }
+
+  async abrirDetalleLugar(lugar: LugarAyuda) {
+    const modal = await this.modalCtrl.create({
+      component: LugarAyudaDetalleModalComponent,
+      componentProps: { lugar },
+      cssClass: 'modal-lugar-ayuda'
     });
     await modal.present();
   }

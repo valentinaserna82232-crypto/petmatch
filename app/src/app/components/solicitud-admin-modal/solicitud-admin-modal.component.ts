@@ -35,7 +35,8 @@ import { closeOutline, documentTextOutline, imageOutline } from 'ionicons/icons'
           <p><strong>Teléfono:</strong> {{ adopcion.formulario?.telefono }}</p>
           <p><strong>Correo:</strong> {{ adopcion.formulario?.correo }}</p>
           <p><strong>Dirección:</strong> {{ adopcion.formulario?.direccion }} ({{ adopcion.formulario?.ciudad }})</p>
-          <p><strong>Edad:</strong> {{ adopcion.formulario?.edad }}</p>
+          <p *ngIf="adopcion.formulario?.fecha_nacimiento"><strong>Fecha de nacimiento:</strong> {{ adopcion.formulario.fecha_nacimiento }}</p>
+          <p *ngIf="!adopcion.formulario?.fecha_nacimiento && adopcion.formulario?.edad"><strong>Edad (solicitud anterior):</strong> {{ adopcion.formulario.edad }}</p>
         </div>
 
         <div class="info-section">

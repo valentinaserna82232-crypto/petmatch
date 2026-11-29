@@ -113,8 +113,13 @@ import { AuthService } from '../../services/auth.service';
 
         <div class="form-group">
           <label>Ubicación Exacta *</label>
-          <div style="display: flex; gap: 8px;">
-            <input type="text" [(ngModel)]="ubicacion" placeholder="Ej: Carrera 15 con Calle 85, Barrio Chapinero..." class="pm-input" style="flex: 1;" />
+          <div style="display: flex; gap: 8px; position: relative;">
+            <input type="text" [(ngModel)]="ubicacion" (ngModelChange)="buscarSugerenciasUbicacion($event)" placeholder="Ej: Carrera 15 con Calle 85, Barrio Chapinero..." class="pm-input" style="flex: 1;" autocomplete="street-address" />
+            <div *ngIf="sugerenciasUbicacion.length" style="position: absolute; z-index: 20; top: 44px; left: 0; right: 48px; max-height: 220px; overflow-y: auto; background: #fff; border: 1px solid var(--color-border); border-radius: 10px; box-shadow: 0 10px 24px rgba(16,24,40,.12);">
+              <button *ngFor="let sugerencia of sugerenciasUbicacion" type="button" (click)="seleccionarSugerenciaUbicacion(sugerencia)" style="width: 100%; text-align: left; border: 0; border-bottom: 1px solid #EEF2F6; background: #fff; padding: 10px 12px; color: #344054; cursor: pointer;">
+                {{ sugerencia.display_name }}
+              </button>
+            </div>
             <button type="button" class="pm-btn-outline" (click)="abrirMapaUbicacion()" style="padding: 0 16px; border-radius: 12px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--color-border); background: var(--color-surface); cursor: pointer;" title="Seleccionar en el mapa">
               <ion-icon name="location-outline" style="font-size: 1.2rem; color: var(--color-primary);"></ion-icon>
             </button>
@@ -442,6 +447,8 @@ export class ReporteModalComponent {
   ubicacion = '';
   lat: number | undefined;
   lng: number | undefined;
+  sugerenciasUbicacion: Array<{ display_name: string; lat: string; lon: string }> = [];
+  private temporizadorUbicacion: ReturnType<typeof setTimeout> | undefined;
   imagen_evidencia = 'https://images.unsplash.com/photo-1548767797-d8c844163c4c?auto=format&fit=crop&w=800&q=80';
   imagenPreview: string | null = 'https://images.unsplash.com/photo-1548767797-d8c844163c4c?auto=format&fit=crop&w=800&q=80';
   subiendoImagen = false;
@@ -654,6 +661,35 @@ export class ReporteModalComponent {
     await alert.present();
     const { role } = await alert.onDidDismiss();
     return role === 'misma' || role === 'diferente' ? role : undefined;
+  }
+
+  buscarSugerenciasUbicacion(texto: string) {
+    this.ubicacion = texto;
+    this.sugerenciasUbicacion = [];
+    if (this.temporizadorUbicacion) clearTimeout(this.temporizadorUbicacion);
+
+    const consulta = texto.trim();
+    if (consulta.length < 3) return;
+
+    this.temporizadorUbicacion = setTimeout(async () => {
+      try {
+        const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&accept-language=es&countrycodes=co&limit=5&q=${encodeURIComponent(consulta)}`;
+        const response = await fetch(url);
+        const resultados = await response.json();
+        this.sugerenciasUbicacion = Array.isArray(resultados) ? resultados : [];
+        this.cdr.detectChanges();
+      } catch {
+        this.sugerenciasUbicacion = [];
+      }
+    }, 400);
+  }
+
+  seleccionarSugerenciaUbicacion(sugerencia: { display_name: string; lat: string; lon: string }) {
+    this.ubicacion = sugerencia.display_name;
+    this.lat = Number(sugerencia.lat);
+    this.lng = Number(sugerencia.lon);
+    this.sugerenciasUbicacion = [];
+    this.cdr.detectChanges();
   }
 
   async abrirMapaUbicacion() {

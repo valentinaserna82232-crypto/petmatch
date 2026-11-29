@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ModalController, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent } from '@ionic/angular';
@@ -62,8 +62,23 @@ import { AuthService } from '../../services/auth.service';
             </div>
             <div class="form-group">
               <label>Ciudad / Municipio *</label>
-              <input type="text" [(ngModel)]="ciudad" placeholder="Ej: Bogotá, Cali..." class="pm-input" />
+              <div style="position: relative;">
+                <input type="text" [(ngModel)]="ciudad" (ngModelChange)="buscarCiudades($event)" placeholder="Ej: Bogotá, Cali..." class="pm-input" autocomplete="address-level2" />
+                <div *ngIf="ciudadesSugeridas.length" style="position: absolute; z-index: 20; top: 100%; left: 0; right: 0; max-height: 220px; overflow-y: auto; background: #fff; border: 1px solid #D0D5DD; border-radius: 10px; box-shadow: 0 10px 24px rgba(16,24,40,.12);">
+                  <button *ngFor="let sugerencia of ciudadesSugeridas" type="button" (click)="seleccionarCiudad(sugerencia)" style="display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #EEF2F6; background: #fff; padding: 10px 12px; color: #344054; cursor: pointer;">
+                    {{ sugerencia }}
+                  </button>
+                </div>
+              </div>
+              <small *ngIf="errorSugerenciasCiudad" class="field-error">{{ errorSugerenciasCiudad }}</small>
             </div>
+          </div>
+
+          <div class="form-group">
+            <label for="auth-birth-date">Fecha de nacimiento *</label>
+            <input id="auth-birth-date" type="date" [(ngModel)]="fechaNacimiento" (ngModelChange)="limpiarError()" [max]="fechaNacimientoMaxima" class="pm-input" [class.input-error]="fechaNacimiento && !fechaNacimientoValida" autocomplete="bday" />
+            <small *ngIf="!fechaNacimiento" class="field-error">Ingresa tu fecha de nacimiento para comprobar que tienes 18 años o más.</small>
+            <small *ngIf="fechaNacimiento && !fechaNacimientoValida" class="field-error">{{ mensajeFechaNacimiento }}</small>
           </div>
         </ng-container>
 
@@ -289,7 +304,7 @@ import { AuthService } from '../../services/auth.service';
     }
   `]
 })
-export class AuthModalComponent {
+export class AuthModalComponent implements OnDestroy {
   esLogin = true;
   rolSeleccionado: 'usuario' | 'admin' = 'usuario';
 
@@ -299,6 +314,10 @@ export class AuthModalComponent {
   correo = '';
   telefono = '';
   ciudad = '';
+  fechaNacimiento = '';
+  ciudadesSugeridas: string[] = [];
+  errorSugerenciasCiudad = '';
+  private temporizadorCiudades: ReturnType<typeof setTimeout> | undefined;
   contrasena = '';
   pinAdmin = '';
   mostrarContrasena = false;
@@ -309,7 +328,8 @@ export class AuthModalComponent {
 
   constructor(
     private modalCtrl: ModalController,
-    private authService: AuthService
+    private authService: AuthService,
+    private cdr: ChangeDetectorRef
   ) {
     addIcons({ closeCircleOutline, personOutline, shieldCheckmarkOutline, lockClosedOutline, keyOutline, eyeOutline, eyeOffOutline });
   }
@@ -337,7 +357,7 @@ export class AuthModalComponent {
   }
 
   get documentoValido(): boolean {
-    return /^(\d{8}|\d{10})$/.test(this.documento);
+    return /^[1-9]\d{7}(\d{2})?$/.test(this.documento);
   }
 
   get telefonoValido(): boolean {
@@ -345,21 +365,101 @@ export class AuthModalComponent {
     return /^(?:\+?57)?3\d{9}$/.test(telefonoNormalizado);
   }
 
+  get fechaNacimientoMaxima(): string {
+    const hoy = new Date();
+    return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+  }
+
+  private calcularEdad(): number | null {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(this.fechaNacimiento)) return null;
+    const [anio, mes, dia] = this.fechaNacimiento.split('-').map(Number);
+    const nacimiento = new Date(anio, mes - 1, dia);
+    if (nacimiento.getFullYear() !== anio || nacimiento.getMonth() !== mes - 1 || nacimiento.getDate() !== dia) return null;
+    if (this.fechaNacimiento > this.fechaNacimientoMaxima) return null;
+
+    const hoy = new Date();
+    let edad = hoy.getFullYear() - anio;
+    if (hoy.getMonth() < mes - 1 || (hoy.getMonth() === mes - 1 && hoy.getDate() < dia)) edad--;
+    return edad;
+  }
+
+  get fechaNacimientoValida(): boolean {
+    const edad = this.calcularEdad();
+    return edad !== null && edad >= 18;
+  }
+
+  get mensajeFechaNacimiento(): string {
+    if (!this.fechaNacimiento) return 'La fecha de nacimiento es obligatoria.';
+    if (this.fechaNacimiento > this.fechaNacimientoMaxima) return 'La fecha de nacimiento no puede ser futura.';
+    const edad = this.calcularEdad();
+    if (edad === null) return 'Ingresa una fecha de nacimiento válida.';
+    if (edad < 18) return 'Lo sentimos, PetMatch es una plataforma exclusiva para mayores de 18 años';
+    return '';
+  }
+
   actualizarDocumento(valor: string) {
     this.documento = valor;
     this.limpiarError();
   }
 
+  ngOnDestroy() {
+    if (this.temporizadorCiudades) clearTimeout(this.temporizadorCiudades);
+  }
+
+  buscarCiudades(texto: string) {
+    this.ciudad = texto;
+    this.ciudadesSugeridas = [];
+    this.errorSugerenciasCiudad = '';
+    if (this.temporizadorCiudades) clearTimeout(this.temporizadorCiudades);
+
+    const consulta = texto.trim();
+    if (consulta.length < 3) return;
+
+    this.temporizadorCiudades = setTimeout(async () => {
+      try {
+        const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&accept-language=es&countrycodes=co&limit=8&q=${encodeURIComponent(consulta)}`;
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const resultados = await response.json();
+        const ciudades = Array.isArray(resultados)
+          ? resultados.map((resultado: { address?: Record<string, string> }) => {
+              const address = resultado.address || {};
+              const municipio = address['city'] || address['town'] || address['village'] || address['municipality'] || address['county'];
+              const departamento = address['state'];
+              return municipio
+                ? [municipio, departamento].filter(Boolean).join(', ')
+                : '';
+            }).filter((ciudad: string, index: number, lista: string[]) => ciudad && lista.indexOf(ciudad) === index)
+          : [];
+        if (this.ciudad.trim() !== consulta) return;
+        this.ciudadesSugeridas = ciudades;
+        this.errorSugerenciasCiudad = ciudades.length ? '' : 'No encontramos coincidencias. Puedes escribir la ciudad manualmente.';
+      } catch {
+        if (this.ciudad.trim() !== consulta) return;
+        this.ciudadesSugeridas = [];
+        this.errorSugerenciasCiudad = 'No se pudieron cargar sugerencias. Puedes escribir la ciudad manualmente.';
+      }
+      this.cdr.detectChanges();
+    }, 350);
+  }
+
+  seleccionarCiudad(ciudad: string) {
+    this.ciudad = ciudad;
+    this.ciudadesSugeridas = [];
+    this.errorSugerenciasCiudad = '';
+  }
+
   get mensajeErrorDocumento(): string {
     if (this.documento.length === 0) return 'El documento es obligatorio.';
     if (/[^0-9]/.test(this.documento)) return 'El documento debe contener solo números, sin letras ni caracteres especiales.';
+    if (this.documento.startsWith('0')) return 'El documento no puede comenzar con cero.';
     if (!this.documentoValido) return 'El documento debe tener exactamente 8 o 10 dígitos.';
     return '';
   }
 
   get formularioValido(): boolean {
     const contrasenaAceptable = this.esLogin ? this.contrasena.length > 0 : this.contrasenaValida;
-    const registroCompleto = this.esLogin ? true : this.documentoValido && this.telefonoValido;
+    const registroCompleto = this.esLogin ? true : this.documentoValido && this.telefonoValido && this.fechaNacimientoValida;
     return this.correoValido && contrasenaAceptable && registroCompleto && (this.rolSeleccionado !== 'admin' || this.pinAdmin.trim() !== '');
   }
 
@@ -378,6 +478,10 @@ export class AuthModalComponent {
     }
     if (!this.esLogin && !this.telefonoValido) {
       this.errorMensaje = 'Ingresa un celular colombiano válido de 10 dígitos, opcionalmente con +57.';
+      return;
+    }
+    if (!this.esLogin && !this.fechaNacimientoValida) {
+      this.errorMensaje = this.mensajeFechaNacimiento || 'La fecha de nacimiento es obligatoria.';
       return;
     }
     if (!this.formularioValido) {
@@ -409,6 +513,7 @@ export class AuthModalComponent {
         nombre: this.nombre,
         apellido: this.apellido,
         documento: this.documento,
+        fecha_nacimiento: this.fechaNacimiento,
         correo: this.correo,
         telefono: this.telefono,
         ciudad: this.ciudad,

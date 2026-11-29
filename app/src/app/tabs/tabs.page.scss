@@ -11,6 +11,8 @@ ion-tab-button {
   background-color: transparent;
   color: var(--color-text-light);
   transition: color var(--transition-fast), transform var(--transition-fast);
+  flex: 1 1 0;
+  min-width: 0;
   
   ion-icon {
     font-size: 1.4rem;
@@ -21,6 +23,20 @@ ion-tab-button {
   ion-label {
     font-size: 0.7rem;
     font-weight: 600;
+    max-width: 100%;
+    text-align: center;
+    white-space: normal;
+    line-height: 1.05;
+  }
+}
+
+@media (max-width: 380px) {
+  ion-tab-button ion-icon {
+    font-size: 1.15rem;
+  }
+
+  ion-tab-button ion-label {
+    font-size: 0.58rem;
   }
 }
 

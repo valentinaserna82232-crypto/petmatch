@@ -109,6 +109,7 @@ export class AuthService {
     nombre: string;
     apellido: string;
     documento: string;
+    fecha_nacimiento: string;
     correo: string;
     telefono: string;
     ciudad: string;

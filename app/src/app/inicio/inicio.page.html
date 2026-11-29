@@ -80,14 +80,14 @@
     <div class="featured-card animate-scale-in">
       <div class="featured-text">
         <span class="featured-tag">Mascota Destacada</span>
-        <p class="featured-sub">Adopta, No Compres</p>
-        <button class="pm-btn-white" (click)="mascotas.length > 0 ? verDetalles(mascotas[0]) : null"
-          [disabled]="mascotas.length === 0">
+        <h2 class="featured-sub">Adopta, No Compres</h2>
+        <button class="pm-btn-white" (click)="mascotaDestacada ? verDetalles(mascotaDestacada) : null"
+          [disabled]="!mascotaDestacada">
           Ver Detalles
         </button>
       </div>
       <div class="featured-image-wrapper">
-        <img *ngIf="mascotas.length > 0" [src]="mascotas[0].imagen" [alt]="mascotas[0].nombre" />
+        <img *ngIf="mascotaDestacada" [src]="mascotaDestacada.imagen" [alt]="mascotaDestacada.nombre" />
       </div>
     </div>
 
@@ -133,7 +133,7 @@
           <ion-icon name="heart"></ion-icon>
         </div>
         <div class="stat-info">
-          <span class="stat-label">Total Adopciones</span>
+          <span class="stat-label">Adopciones aceptadas</span>
           <strong class="stat-value">{{ totalAdopcionesRegistradas }}</strong>
         </div>
       </div>
@@ -153,7 +153,7 @@
           <ion-icon name="paw"></ion-icon>
         </div>
         <div class="stat-info">
-          <span class="stat-label">Disponibles</span>
+          <span class="stat-label">Disponibles para adopción</span>
           <strong class="stat-value">{{ totalMascotasDisponibles }}</strong>
         </div>
       </div>
@@ -162,7 +162,7 @@
     <!-- 3. PET CARDS GRID -->
     <div class="section-header-block">
       <div class="section-title-row">
-        <h2>{{ seccionPrincipal === 'adopciones' ? 'Adopciones' : ('Reportes (' + totalReportesActivos + ')') }}</h2>
+        <h2>{{ seccionPrincipal === 'adopciones' ? 'Adopciones' : (seccionPrincipal === 'no_disponibles' ? 'No disponibles' : 'Reportes (' + totalReportesActivos + ')') }}</h2>
 
         <div class="action-buttons-group">
           <button class="consultar-btn-chip" type="button" (click)="consultarDatosYEstadisticas()"
@@ -187,7 +187,10 @@
           (click)="setSeccionPrincipal('reportes')">
           🚨 Reportes
         </button>
-
+        <button class="pm-btn-white" [class.active-nav]="seccionPrincipal === 'no_disponibles'" type="button"
+          (click)="setSeccionPrincipal('no_disponibles')">
+          🚫 No disponibles
+        </button>
       </div>
 
       <!-- Sub-navegación para Reportes (Un solo clic) -->
@@ -212,7 +215,7 @@
     </div>
 
     <!-- Filtros de Estado Oficial para Administradores -->
-    <div *ngIf="authService.esAdmin" class="admin-state-filter-bar">
+    <div *ngIf="authService.esAdmin && seccionPrincipal !== 'no_disponibles'" class="admin-state-filter-bar">
       <span class="filter-label">Filtrar por Estado Oficial:</span>
       <div class="filter-chips">
         <button [class.active]="estadoFiltro === ''" (click)="filtrarPorEstado('')">Disponibles</button>

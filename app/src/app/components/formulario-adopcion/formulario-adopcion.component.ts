@@ -1,4 +1,4 @@
-import { Component, Input, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, Input, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ModalController, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent, IonProgressBar } from '@ionic/angular';
@@ -47,7 +47,7 @@ import { closeOutline, documentTextOutline, imageOutline, cameraOutline } from '
             <label>Número de documento *</label>
             <input type="text" class="pm-input" [(ngModel)]="form.documento" (ngModelChange)="limpiarError()" inputmode="numeric" pattern="[0-9]*" [class.input-error]="(intentoContinuarPaso1 && !form.documento) || (form.documento && !documentoValido)">
             <small *ngIf="intentoContinuarPaso1 && !form.documento" class="field-error">El documento es obligatorio.</small>
-            <small *ngIf="form.documento && !documentoValido" class="field-error">Debe tener exactamente 8 o 10 dígitos, sin espacios ni puntos.</small>
+            <small *ngIf="form.documento && !documentoValido" class="field-error">{{ form.documento.startsWith('0') ? 'El documento no puede comenzar con cero.' : 'Debe tener exactamente 8 o 10 dígitos, sin espacios ni puntos.' }}</small>
           </div>
           <div class="field-group">
             <label>Teléfono *</label>
@@ -60,16 +60,70 @@ import { closeOutline, documentTextOutline, imageOutline, cameraOutline } from '
             <input type="email" class="pm-input" [(ngModel)]="form.correo">
           </div>
           <div class="field-group">
-            <label>Dirección de residencia *</label>
-            <input type="text" class="pm-input" [(ngModel)]="form.direccion">
+            <label>Tipo de zona de residencia *</label>
+            <select class="pm-input" [(ngModel)]="tipoZona" (ngModelChange)="cambiarTipoZona($event)">
+              <option value="urbana">Urbana</option>
+              <option value="rural">Rural o vereda</option>
+            </select>
+          </div>
+          <div class="address-fields">
+            <div class="field-group">
+              <label>Departamento *</label>
+              <select class="pm-input" [(ngModel)]="departamento">
+                <option value="">Selecciona un departamento</option>
+                <option *ngFor="let item of departamentos" [value]="item">{{ item }}</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label>Municipio/Ciudad *</label>
+              <div class="address-suggestions">
+                <input type="text" class="pm-input" [(ngModel)]="form.ciudad" (ngModelChange)="buscarMunicipios($event)" autocomplete="address-level2" placeholder="Escribe el municipio o ciudad">
+                <div *ngIf="municipiosSugeridos.length" class="suggestion-list">
+                  <button *ngFor="let sugerencia of municipiosSugeridos" type="button" class="suggestion-option" (click)="seleccionarMunicipio(sugerencia)">
+                    {{ sugerencia.municipio }}<span *ngIf="sugerencia.departamento">, {{ sugerencia.departamento }}</span>
+                  </button>
+                </div>
+              </div>
+              <small *ngIf="errorSugerenciasMunicipio" class="field-error">{{ errorSugerenciasMunicipio }}</small>
+            </div>
+            <ng-container *ngIf="tipoZona === 'urbana'; else direccionRural">
+              <div class="field-group">
+                <label>Barrio *</label>
+                <input type="text" class="pm-input" [(ngModel)]="barrioVereda" placeholder="Nombre del barrio">
+              </div>
+              <div class="field-group">
+                <label>Dirección o vía *</label>
+                <input type="text" class="pm-input" [(ngModel)]="direccionVia" placeholder="Ej: Calle 10, Carrera 5, Avenida...">
+              </div>
+              <div class="field-group">
+                <label>Número de casa/apartamento *</label>
+                <input type="text" class="pm-input" [(ngModel)]="numeroDomicilio" placeholder="Ej: 12-34">
+              </div>
+              <div class="field-group">
+                <label>Interior, torre o apartamento</label>
+                <input type="text" class="pm-input" [(ngModel)]="complementoDireccion" placeholder="Opcional">
+              </div>
+            </ng-container>
+            <ng-template #direccionRural>
+              <div class="field-group">
+                <label>Vereda *</label>
+                <input type="text" class="pm-input" [(ngModel)]="barrioVereda" placeholder="Nombre de la vereda">
+              </div>
+              <div class="field-group">
+                <label>Número o nombre de finca *</label>
+                <input type="text" class="pm-input" [(ngModel)]="numeroFinca" placeholder="Ej: Finca La Esperanza">
+              </div>
+            </ng-template>
+            <div class="field-group address-reference">
+              <label>Referencia adicional</label>
+              <input type="text" class="pm-input" [(ngModel)]="referenciaDireccion" placeholder="Indicaciones para encontrar la vivienda (opcional)">
+            </div>
           </div>
           <div class="field-group">
-            <label>Ciudad/Municipio *</label>
-            <input type="text" class="pm-input" [(ngModel)]="form.ciudad">
-          </div>
-          <div class="field-group">
-            <label>Edad *</label>
-            <input type="number" class="pm-input" [(ngModel)]="form.edad">
+            <label for="adoption-birth-date">Fecha de nacimiento *</label>
+            <input id="adoption-birth-date" type="date" class="pm-input" [(ngModel)]="form.fecha_nacimiento" (ngModelChange)="limpiarError()" [max]="fechaNacimientoMaxima" [class.input-error]="intentoContinuarPaso1 && !fechaNacimientoValida" autocomplete="bday">
+            <small *ngIf="intentoContinuarPaso1 && !form.fecha_nacimiento" class="field-error">La fecha de nacimiento es obligatoria.</small>
+            <small *ngIf="form.fecha_nacimiento && !fechaNacimientoValida" class="field-error">{{ mensajeFechaNacimiento }}</small>
           </div>
         </div>
 
@@ -260,6 +314,13 @@ import { closeOutline, documentTextOutline, imageOutline, cameraOutline } from '
     .field-group label { display: block; font-weight: 700; color: #344054; margin-bottom: 6px; font-size: 0.9rem; }
     .pm-input { width: 100%; padding: 12px; border: 1px solid #D0D5DD; border-radius: 8px; font-size: 1rem; color: #1D2939; outline: none; background: white; }
     .pm-input:focus { border-color: #00C2E8; box-shadow: 0 0 0 3px rgba(0, 194, 232, 0.1); }
+    .address-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .address-suggestions { position: relative; }
+    .suggestion-list { position: absolute; z-index: 20; top: 100%; left: 0; right: 0; max-height: 220px; overflow-y: auto; background: white; border: 1px solid #D0D5DD; border-radius: 8px; box-shadow: 0 10px 24px rgba(16, 24, 40, .12); }
+    .suggestion-option { display: block; width: 100%; padding: 10px 12px; border: 0; border-bottom: 1px solid #EEF2F6; background: white; color: #344054; text-align: left; cursor: pointer; }
+    .suggestion-option:hover { background: #F4F9FD; }
+    .address-reference { grid-column: 1 / -1; }
+    @media (max-width: 560px) { .address-fields { grid-template-columns: 1fr; gap: 10px; } .address-reference { grid-column: auto; } }
     .pm-input.input-error { border-color: #F04438; }
     .field-error { display: block; margin-top: 5px; color: #D92D20; font-size: 0.8rem; }
     .stepper-actions { display: flex; gap: 12px; margin-top: 24px; }
@@ -274,16 +335,35 @@ import { closeOutline, documentTextOutline, imageOutline, cameraOutline } from '
     .error-msg { color: #D92D20; font-size: 0.9rem; font-weight: 600; margin-top: 12px; text-align: center; }
   `]
 })
-export class FormularioAdopcionComponent implements OnInit {
+export class FormularioAdopcionComponent implements OnInit, OnDestroy {
   @Input() mascota!: Mascota;
   paso = 1;
   totalPasos = 6;
   errorMsg = '';
   intentoContinuarPaso1 = false;
   subiendo = false;
+  tipoZona: 'urbana' | 'rural' = 'urbana';
+  departamento = '';
+  barrioVereda = '';
+  direccionVia = '';
+  numeroDomicilio = '';
+  complementoDireccion = '';
+  numeroFinca = '';
+  referenciaDireccion = '';
+  municipiosSugeridos: Array<{ municipio: string; departamento: string }> = [];
+  errorSugerenciasMunicipio = '';
+  private temporizadorMunicipios: ReturnType<typeof setTimeout> | undefined;
+  readonly departamentos = [
+    'Amazonas', 'Antioquia', 'Arauca', 'Atlántico', 'Bogotá D.C.', 'Bolívar',
+    'Boyacá', 'Caldas', 'Caquetá', 'Casanare', 'Cauca', 'Cesar', 'Chocó',
+    'Córdoba', 'Cundinamarca', 'Guainía', 'Guaviare', 'Huila', 'La Guajira',
+    'Magdalena', 'Meta', 'Nariño', 'Norte de Santander', 'Putumayo', 'Quindío',
+    'Risaralda', 'San Andrés y Providencia', 'Santander', 'Sucre', 'Tolima',
+    'Valle del Cauca', 'Vaupés', 'Vichada'
+  ];
 
   form: FormularioAdopcion = {
-    nombres: '', documento: '', telefono: '', correo: '', direccion: '', ciudad: '', edad: '',
+    nombres: '', documento: '', telefono: '', correo: '', direccion: '', ciudad: '', fecha_nacimiento: '',
     vive_con: 'Familia', tipo_vivienda: 'Propia', permite_animales: 'Sí', todos_de_acuerdo: true,
     otros_animales: false, tuvo_animales: false, experiencia: false, tiempo_diario: '',
     responsable_principal: '', ausencia_viaje: '', donde_vivira: 'Dentro de la vivienda',
@@ -295,7 +375,8 @@ export class FormularioAdopcionComponent implements OnInit {
     private modalCtrl: ModalController,
     private authService: AuthService,
     private seguimientoService: SeguimientoService,
-    private mascotasService: MascotasService
+    private mascotasService: MascotasService,
+    private cdr: ChangeDetectorRef
   ) {
     addIcons({ closeOutline, documentTextOutline, imageOutline, cameraOutline });
   }
@@ -315,13 +396,126 @@ export class FormularioAdopcionComponent implements OnInit {
     this.modalCtrl.dismiss();
   }
 
+  ngOnDestroy() {
+    if (this.temporizadorMunicipios) clearTimeout(this.temporizadorMunicipios);
+  }
+
+  cambiarTipoZona(tipo: 'urbana' | 'rural') {
+    this.tipoZona = tipo;
+    this.barrioVereda = '';
+    this.direccionVia = '';
+    this.numeroDomicilio = '';
+    this.complementoDireccion = '';
+    this.numeroFinca = '';
+    this.referenciaDireccion = '';
+  }
+
+  buscarMunicipios(texto: string) {
+    this.form.ciudad = texto;
+    this.municipiosSugeridos = [];
+    this.errorSugerenciasMunicipio = '';
+    if (this.temporizadorMunicipios) clearTimeout(this.temporizadorMunicipios);
+
+    const consulta = texto.trim();
+    if (consulta.length < 3) return;
+
+    this.temporizadorMunicipios = setTimeout(async () => {
+      try {
+        const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&accept-language=es&countrycodes=co&limit=8&q=${encodeURIComponent(consulta)}`;
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const resultados: Array<{ address?: Record<string, string> }> = await response.json();
+        const sugerencias = resultados.map(resultado => {
+          const address = resultado.address || {};
+          const municipio = address['city'] || address['town'] || address['village'] || address['municipality'] || address['county'];
+          return municipio
+            ? { municipio, departamento: address['state'] || '' }
+            : null;
+        }).filter((sugerencia): sugerencia is { municipio: string; departamento: string } => sugerencia !== null);
+        const unicos = sugerencias.filter((sugerencia, index, lista) =>
+          lista.findIndex(item => item.municipio === sugerencia.municipio && item.departamento === sugerencia.departamento) === index
+        );
+        if (this.form.ciudad.trim() !== consulta) return;
+        this.municipiosSugeridos = unicos;
+        this.errorSugerenciasMunicipio = unicos.length ? '' : 'No encontramos coincidencias. Puedes escribir el municipio manualmente.';
+      } catch {
+        if (this.form.ciudad.trim() !== consulta) return;
+        this.municipiosSugeridos = [];
+        this.errorSugerenciasMunicipio = 'No se pudieron cargar sugerencias. Puedes escribir el municipio manualmente.';
+      }
+      this.cdr.detectChanges();
+    }, 350);
+  }
+
+  seleccionarMunicipio(sugerencia: { municipio: string; departamento: string }) {
+    this.form.ciudad = sugerencia.municipio;
+    if (sugerencia.departamento) this.departamento = sugerencia.departamento;
+    this.municipiosSugeridos = [];
+    this.errorSugerenciasMunicipio = '';
+  }
+
+  private construirDireccion(): string {
+    const partes = [
+      `Zona ${this.tipoZona}`,
+      `Departamento: ${this.departamento.trim()}`,
+      `Municipio: ${this.form.ciudad.trim()}`,
+      this.tipoZona === 'urbana'
+        ? `Barrio: ${this.barrioVereda.trim()}`
+        : `Vereda: ${this.barrioVereda.trim()}`,
+      this.tipoZona === 'urbana'
+        ? `Dirección: ${this.direccionVia.trim()}`
+        : `Finca: ${this.numeroFinca.trim()}`,
+      this.tipoZona === 'urbana' && this.numeroDomicilio.trim()
+        ? `Número: ${this.numeroDomicilio.trim()}`
+        : '',
+      this.tipoZona === 'urbana' && this.complementoDireccion.trim()
+        ? `Complemento: ${this.complementoDireccion.trim()}`
+        : '',
+      this.referenciaDireccion.trim() ? `Referencia: ${this.referenciaDireccion.trim()}` : ''
+    ];
+    return partes.filter(Boolean).join(' | ');
+  }
+
   get documentoValido(): boolean {
-    return /^(\d{8}|\d{10})$/.test(this.form.documento);
+    return /^[1-9]\d{7}(\d{2})?$/.test(this.form.documento);
   }
 
   get telefonoValido(): boolean {
     const telefonoNormalizado = this.form.telefono.trim().replace(/[\s().-]/g, '');
     return /^(?:\+?57)?3\d{9}$/.test(telefonoNormalizado);
+  }
+
+  get fechaNacimientoMaxima(): string {
+    const hoy = new Date();
+    return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+  }
+
+  private calcularEdad(): number | null {
+    const fechaNacimiento = this.form.fecha_nacimiento;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaNacimiento)) return null;
+    const [anio, mes, dia] = fechaNacimiento.split('-').map(Number);
+    const nacimiento = new Date(anio, mes - 1, dia);
+    if (nacimiento.getFullYear() !== anio || nacimiento.getMonth() !== mes - 1 || nacimiento.getDate() !== dia) return null;
+    if (fechaNacimiento > this.fechaNacimientoMaxima) return null;
+
+    const hoy = new Date();
+    let edad = hoy.getFullYear() - anio;
+    if (hoy.getMonth() < mes - 1 || (hoy.getMonth() === mes - 1 && hoy.getDate() < dia)) edad--;
+    return edad;
+  }
+
+  get fechaNacimientoValida(): boolean {
+    const edad = this.calcularEdad();
+    return edad !== null && edad >= 18;
+  }
+
+  get mensajeFechaNacimiento(): string {
+    if (!this.form.fecha_nacimiento) return 'La fecha de nacimiento es obligatoria.';
+    if (this.form.fecha_nacimiento > this.fechaNacimientoMaxima) return 'La fecha de nacimiento no puede ser futura.';
+    const edad = this.calcularEdad();
+    if (edad === null) return 'Ingresa una fecha de nacimiento válida.';
+    if (edad < 18) return 'Lo sentimos, solo las personas mayores de 18 años pueden solicitar una adopción.';
+    return '';
   }
 
   limpiarError() {
@@ -332,21 +526,37 @@ export class FormularioAdopcionComponent implements OnInit {
     this.errorMsg = '';
     if (this.paso === 1) {
       this.intentoContinuarPaso1 = true;
-      if (!this.form.nombres || !this.form.correo || !this.form.direccion || !this.form.ciudad || !this.form.edad) {
-        this.errorMsg = 'Todos los campos de esta sección son obligatorios.';
+      if (!this.form.nombres || !this.form.correo || !this.form.ciudad || !this.departamento) {
+        this.errorMsg = 'Completa los datos personales y selecciona el departamento y municipio.';
+        return;
+      }
+      if (!this.fechaNacimientoValida) {
+        this.errorMsg = this.mensajeFechaNacimiento;
+        return;
+      }
+      const datosDireccionValidos = this.tipoZona === 'urbana'
+        ? !!(this.barrioVereda.trim() && this.direccionVia.trim() && this.numeroDomicilio.trim())
+        : !!(this.barrioVereda.trim() && this.numeroFinca.trim());
+      if (!datosDireccionValidos) {
+        this.errorMsg = this.tipoZona === 'urbana'
+          ? 'Completa el barrio, la dirección o vía y el número de casa/apartamento.'
+          : 'Completa el nombre de la vereda y el número o nombre de la finca.';
         return;
       }
       if (!this.form.correo.includes('@')) {
          this.errorMsg = 'Formato de correo inválido.'; return;
       }
       if (!this.documentoValido) {
-        this.errorMsg = 'El documento debe tener exactamente 8 o 10 dígitos, sin espacios ni puntos.';
+        this.errorMsg = this.form.documento.startsWith('0')
+          ? 'El documento no puede comenzar con cero.'
+          : 'El documento debe tener exactamente 8 o 10 dígitos, sin espacios ni puntos.';
         return;
       }
       if (!this.telefonoValido) {
         this.errorMsg = 'Ingresa un celular colombiano de 10 dígitos, opcionalmente con +57.';
         return;
       }
+      this.form.direccion = this.construirDireccion();
     } else if (this.paso === 3) {
       if (!this.form.tiempo_diario || !this.form.responsable_principal || !this.form.ausencia_viaje) {
         this.errorMsg = 'Debe detallar su disponibilidad de tiempo y responsabilidades.';
@@ -381,11 +591,21 @@ export class FormularioAdopcionComponent implements OnInit {
 
   enviar() {
     if (!this.authService.usuarioActual) return;
-    
+    if (!this.fechaNacimientoValida) {
+      this.paso = 1;
+      this.errorMsg = this.mensajeFechaNacimiento;
+      return;
+    }
+
     this.subiendo = true;
     this.seguimientoService.enviarSolicitudAdopcion(this.mascota, this.authService.usuarioActual, this.form).subscribe({
       next: (res) => {
         this.subiendo = false;
+        if (!res?.exito) {
+          this.paso = 1;
+          this.errorMsg = res?.mensaje || 'No se pudo registrar la solicitud. Intenta de nuevo.';
+          return;
+        }
         alert(res?.mensaje || '¡Solicitud de adopción guardada exitosamente en la base de datos! Un administrador revisará tu perfil.');
         this.modalCtrl.dismiss({ enviada: true });
       },

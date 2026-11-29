@@ -1,4 +1,4 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -58,12 +58,14 @@ import { RevisionCasoModalComponent } from '../components/revision-caso-modal/re
     IonIcon
   ]
 })
-export class InicioPage implements OnInit {
+export class InicioPage implements OnInit, OnDestroy {
   usuarioActual: Usuario | null = null;
   mascotas: Mascota[] = [];
+  mascotaDestacada: Mascota | null = null;
+  private intervaloDestacada: ReturnType<typeof setInterval> | null = null;
   
   // NAVEGACIÓN PRINCIPAL: Separación conceptual de módulos
-  seccionPrincipal: 'adopciones' | 'reportes' = 'adopciones';
+  seccionPrincipal: 'adopciones' | 'reportes' | 'no_disponibles' = 'adopciones';
   subSeccionReportes: string = 'perdido';
 
   categoriaSeleccionada = 'All';
@@ -78,6 +80,9 @@ export class InicioPage implements OnInit {
   eliminandoMascotaId: number | null = null;
 
   get totalMascotasDisponibles(): number {
+    if (this.estadisticas && typeof this.estadisticas.mascotas_disponibles === 'number') {
+      return this.estadisticas.mascotas_disponibles;
+    }
     return this.mascotas.filter(m => m.estado === 'Disponible para adopción').length;
   }
 
@@ -94,7 +99,10 @@ export class InicioPage implements OnInit {
   }
 
   get totalAdopcionesRegistradas(): number {
-    return this.estadisticas?.adopciones ?? this.conteoAdopciones;
+    if (this.estadisticas && typeof this.estadisticas.adopciones_aceptadas === 'number') {
+      return this.estadisticas.adopciones_aceptadas;
+    }
+    return this.conteoAdopciones;
   }
 
   get totalReportesRegistrados(): number {
@@ -202,6 +210,8 @@ export class InicioPage implements OnInit {
       return list.filter(m => 
         (m.estado === 'Disponible para adopción' || m.estado === 'En proceso de adopción')
       );
+    } else if (this.seccionPrincipal === 'no_disponibles') {
+      return list.filter(m => m.estado === 'No disponible');
     } else {
       // Reportes: Filtrar según la pestaña activa (perdido, encontrado, presunto_abandono, maltrato)
       // y EXCLUIR a los que ya pasaron a adopción para que no queden duplicados.
@@ -269,6 +279,7 @@ export class InicioPage implements OnInit {
 
     this.mascotasService.mascotas$.subscribe(lista => {
       this.mascotas = lista.filter(m => !this.seguimientoService.esMascotaAdoptada(m.id));
+      this.actualizarMascotaDestacada();
       const especiesPersonalizadas = this.mascotas
         .map(mascota => mascota.especie.trim())
         .filter(especie => especie && !ESPECIES_PRINCIPALES.includes(especie));
@@ -281,6 +292,63 @@ export class InicioPage implements OnInit {
       this.cdr.detectChanges();
     });
 
+  }
+
+  ngOnDestroy() {
+    if (this.intervaloDestacada) {
+      clearInterval(this.intervaloDestacada);
+      this.intervaloDestacada = null;
+    }
+  }
+
+  private actualizarMascotaDestacada() {
+    const disponibles = this.mascotas.filter(
+      mascota => mascota.estado === 'Disponible para adopción'
+    );
+
+    if (disponibles.length === 0) {
+      this.mascotaDestacada = null;
+      return;
+    }
+
+    if (this.mascotaDestacada &&
+      disponibles.some(mascota => mascota.id === this.mascotaDestacada?.id)) {
+      if (disponibles.length === 1) {
+        this.mascotaDestacada = disponibles[0];
+        return;
+      }
+    }
+
+    if (!this.intervaloDestacada) {
+      this.intervaloDestacada = setInterval(() => {
+        this.cambiarMascotaDestacada();
+      }, 7000);
+    }
+
+    this.cambiarMascotaDestacada();
+  }
+
+  private cambiarMascotaDestacada() {
+    const disponibles = this.mascotas.filter(
+      mascota => mascota.estado === 'Disponible para adopción'
+    );
+
+    if (disponibles.length === 0) {
+      this.mascotaDestacada = null;
+      this.cdr.detectChanges();
+      return;
+    }
+
+    let siguiente = disponibles[Math.floor(Math.random() * disponibles.length)];
+    if (disponibles.length > 1 && siguiente.id === this.mascotaDestacada?.id) {
+      const alternativas = disponibles.filter(
+        mascota => mascota.id !== this.mascotaDestacada?.id
+      );
+      siguiente = alternativas[Math.floor(Math.random() * alternativas.length)];
+    }
+
+    this.mascotaDestacada = siguiente;
+    this.cdr.detectChanges();
   }
 
   ionViewWillEnter() {
@@ -299,8 +367,12 @@ export class InicioPage implements OnInit {
     });
   }
 
-  setSeccionPrincipal(seccion: 'adopciones' | 'reportes') {
+  setSeccionPrincipal(seccion: 'adopciones' | 'reportes' | 'no_disponibles') {
     this.seccionPrincipal = seccion;
+    if (seccion === 'no_disponibles' && this.estadoFiltro) {
+      this.estadoFiltro = '';
+      this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
+    }
     this.cdr.detectChanges();
   }
 

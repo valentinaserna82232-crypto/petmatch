@@ -33,6 +33,11 @@ export const routes: Routes = [
           import('../mapa/mapa.page').then((m) => m.MapaPage),
       },
       {
+        path: 'red-ayuda',
+        loadComponent: () =>
+          import('../red-ayuda/red-ayuda.page').then((m) => m.RedAyudaPage),
+      },
+      {
         path: '',
         redirectTo: '/tabs/inicio',
         pathMatch: 'full',

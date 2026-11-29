@@ -26,7 +26,8 @@ export interface FormularioAdopcion {
   correo: string;
   direccion: string;
   ciudad: string;
-  edad: string;
+  fecha_nacimiento: string;
+  edad?: string;
   vive_con: string;
   tipo_vivienda: string;
   permite_animales: string;

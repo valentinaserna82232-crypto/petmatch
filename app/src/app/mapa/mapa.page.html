@@ -19,16 +19,32 @@
 <ion-content class="mapa-content">
   
   <div class="map-wrapper">
+    <div *ngIf="modoSeleccion" style="position: absolute; z-index: 500; top: 12px; left: 12px; right: 12px;">
+      <input type="text" [(ngModel)]="busquedaDireccion" (ngModelChange)="buscarDireccionEnMapa($event)" autocomplete="street-address" placeholder="Escribe o pega una dirección..." class="pm-input" style="width: 100%; box-shadow: 0 8px 24px rgba(16,24,40,.16);" />
+      <div *ngIf="sugerenciasMapa.length" style="max-height: 220px; overflow-y: auto; margin-top: 6px; background: #fff; border: 1px solid var(--color-border); border-radius: 10px; box-shadow: 0 10px 24px rgba(16,24,40,.16);">
+        <button *ngFor="let sugerencia of sugerenciasMapa" type="button" (click)="seleccionarDireccionEnMapa(sugerencia)" style="width: 100%; text-align: left; border: 0; border-bottom: 1px solid #EEF2F6; background: #fff; padding: 10px 12px; color: #344054; cursor: pointer;">
+          {{ sugerencia.display_name }}
+        </button>
+      </div>
+    </div>
     <div #mapContainer id="map-container" class="leaflet-map animate-fade-in"></div>
 
     <!-- Leyenda Flotante -->
     <div class="map-legend animate-slide-up" *ngIf="!modoSeleccion">
-      <div class="legend-title">Instrucciones</div>
+      <div class="legend-title">Marcadores de mascotas</div>
       <div class="legend-item"><span class="color-dot" style="background: #10b981;"></span> Adopción</div>
       <div class="legend-item"><span class="color-dot" style="background: #3b82f6;"></span> Perdido</div>
       <div class="legend-item"><span class="color-dot" style="background: #f97316;"></span> Encontrado</div>
       <div class="legend-item"><span class="color-dot" style="background: #8b5cf6;"></span> Abandonado</div>
       <div class="legend-item"><span class="color-dot" style="background: #ef4444;"></span> Posible maltrato</div>
+      <details class="help-legend">
+        <summary>Red de Ayuda</summary>
+        <div class="legend-item" *ngFor="let categoria of categoriasAyuda">
+          <span class="color-dot" [style.background]="categoria.color"></span>
+          {{ categoria.nombre }}
+        </div>
+      </details>
+      <p class="map-help-error" *ngIf="errorLugaresAyuda" role="status">{{ errorLugaresAyuda }}</p>
     </div>
     
     <div class="selection-footer animate-slide-up" *ngIf="modoSeleccion">
@@ -76,11 +92,37 @@
           <option value="Posible maltrato">Posible Maltrato</option>
         </select>
       </div>
+
+      <section class="help-filters" aria-labelledby="help-filters-title">
+        <div class="help-filters__heading">
+          <h4 id="help-filters-title">Red de Ayuda</h4>
+          <label class="help-toggle">
+            <input type="checkbox" [(ngModel)]="mostrarLugaresAyuda" (ngModelChange)="renderHelpMarkers()" />
+            Mostrar lugares
+          </label>
+        </div>
+        <p *ngIf="errorLugaresAyuda" class="help-filters__error" role="status">{{ errorLugaresAyuda }}</p>
+        <p *ngIf="lugaresAyudaSinCoordenadas" class="help-filters__error">
+          {{ lugaresAyudaSinCoordenadas }} lugar(es) no tienen coordenadas verificadas y no muestran marcador.
+        </p>
+        <label class="help-category-filter" *ngFor="let categoria of categoriasAyuda">
+          <input
+            type="checkbox"
+            [checked]="filtrosLugarAyuda[categoria.id]"
+            [disabled]="!mostrarLugaresAyuda"
+            (change)="cambiarFiltroLugarAyuda(categoria.id, $event)"
+          />
+          <span class="color-dot" [style.background]="categoria.color"></span>
+          <span>{{ categoria.nombre }}</span>
+          <span class="help-category-filter__count">{{ contarLugaresAyuda(categoria.id) }}</span>
+        </label>
+      </section>
     </div>
 
     <div class="filters-footer">
       <div class="results-counter">
-        <strong>{{ filteredMarkers.length }}</strong> resultados encontrados
+        <strong>{{ filteredMarkers.length }}</strong> reportes
+        <span class="help-results-counter">· <strong>{{ filteredLugaresAyuda.length }}</strong> lugares de ayuda</span>
       </div>
       <div class="filter-actions">
         <button class="pm-btn-outline clear-btn" (click)="limpiarFiltros()">Limpiar</button>

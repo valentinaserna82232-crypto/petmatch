@@ -124,6 +124,7 @@ export interface Estadisticas {
   reportes_maltrato: number;
   avistamientos: number;
   adopciones: number;
+  adopciones_aceptadas: number;
   solicitudes_pendientes: number;
 }
 
@@ -205,6 +206,7 @@ export class MascotasService {
           reportes_maltrato: 0,
           avistamientos: 0,
           adopciones: 0,
+          adopciones_aceptadas: 0,
           solicitudes_pendientes: 0
         };
         return of(fallback);
