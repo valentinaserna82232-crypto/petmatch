@@ -23,6 +23,7 @@ $stats = [
     'reportes_maltrato' => 0,
     'avistamientos' => 0,
     'adopciones' => 0,
+    'adopciones_aceptadas' => 0,
     'solicitudes_pendientes' => 0
 ];
 
@@ -131,6 +132,9 @@ $resAdoptados = $conexion->query("SELECT COUNT(*) as c FROM animales WHERE estad
 $cAdoptados = $resAdoptados ? intval($resAdoptados->fetch_assoc()['c']) : 0;
 
 $stats['adopciones'] = max($cAdop, $cSol, $cAdoptados);
+
+$resAdopAceptadas = $conexion->query("SELECT COUNT(*) as c FROM solicitudes_adopcion WHERE LOWER(estado) IN ('aprobada', 'aprobado')");
+if ($resAdopAceptadas) { $stats['adopciones_aceptadas'] = intval($resAdopAceptadas->fetch_assoc()['c']); }
 
 $resSolPend = $conexion->query("SELECT COUNT(*) as c FROM solicitudes_adopcion WHERE estado = 'pendiente'");
 if ($resSolPend) { $stats['solicitudes_pendientes'] = intval($resSolPend->fetch_assoc()['c']); }

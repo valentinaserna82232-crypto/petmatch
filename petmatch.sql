@@ -234,6 +234,7 @@ CREATE TABLE `usuarios` (
   `apellido` varchar(100) DEFAULT '',
   `telefono` varchar(50) DEFAULT '',
   `ciudad` varchar(100) DEFAULT '',
+  `fecha_nacimiento` date DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `correo` (`correo`)
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -259,3 +260,36 @@ UNLOCK TABLES;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
 -- Dump completed on 2026-09-18 10:34:02
+
+CREATE TABLE IF NOT EXISTS `red_ayuda` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `nombre` varchar(160) NOT NULL,
+  `categoria` varchar(40) NOT NULL,
+  `descripcion` text NOT NULL,
+  `direccion` varchar(255) NOT NULL,
+  `barrio_vereda` varchar(160) DEFAULT NULL,
+  `municipio` varchar(120) NOT NULL,
+  `departamento` varchar(120) NOT NULL,
+  `telefono` varchar(40) DEFAULT NULL,
+  `whatsapp` varchar(20) DEFAULT NULL,
+  `correo` varchar(150) DEFAULT NULL,
+  `horarios` varchar(255) DEFAULT NULL,
+  `tipo_atencion` varchar(80) DEFAULT NULL,
+  `sitio_web` varchar(500) DEFAULT NULL,
+  `fuente_verificacion` varchar(1000) DEFAULT NULL,
+  `lat` decimal(10,7) DEFAULT NULL,
+  `lng` decimal(10,7) DEFAULT NULL,
+  `imagen` varchar(1000) DEFAULT NULL,
+  `servicios` text DEFAULT NULL,
+  `disponible` tinyint(1) NOT NULL DEFAULT 1,
+  `activo` tinyint(1) NOT NULL DEFAULT 1,
+  `dedupe_key` char(64) NOT NULL,
+  `creado_por` int(11) DEFAULT NULL,
+  `creado_en` timestamp NOT NULL DEFAULT current_timestamp(),
+  `actualizado_en` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_red_ayuda_dedupe` (`dedupe_key`),
+  KEY `idx_red_ayuda_categoria_activo` (`categoria`,`activo`),
+  KEY `idx_red_ayuda_municipio` (`municipio`),
+  CONSTRAINT `fk_red_ayuda_creado_por` FOREIGN KEY (`creado_por`) REFERENCES `usuarios` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

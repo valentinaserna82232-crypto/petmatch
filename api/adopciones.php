@@ -389,9 +389,12 @@ switch ($method) {
         }
 
         $documento = isset($formulario['documento']) && is_string($formulario['documento']) ? $formulario['documento'] : '';
-        if (!preg_match('/^(\d{8}|\d{10})$/D', $documento)) {
+        if (!preg_match('/^[1-9]\d{7}(\d{2})?$/D', $documento)) {
             http_response_code(400);
-            echo json_encode(["exito" => false, "mensaje" => "El documento debe tener exactamente 8 o 10 dígitos, sin espacios ni puntos."]);
+            $mensajeDocumento = strpos($documento, '0') === 0
+                ? "El documento no puede comenzar con cero."
+                : "El documento debe tener exactamente 8 o 10 dígitos, sin espacios ni puntos.";
+            echo json_encode(["exito" => false, "mensaje" => $mensajeDocumento]);
             exit();
         }
 
@@ -400,6 +403,39 @@ switch ($method) {
         if (!preg_match('/^(?:\+?57)?3\d{9}$/', $telefonoNormalizado)) {
             http_response_code(400);
             echo json_encode(["exito" => false, "mensaje" => "Ingresa un celular colombiano válido de 10 dígitos, opcionalmente con +57."]);
+            exit();
+        }
+
+        $fechaNacimientoInput = isset($formulario['fecha_nacimiento']) && is_string($formulario['fecha_nacimiento'])
+            ? trim($formulario['fecha_nacimiento'])
+            : '';
+        if ($fechaNacimientoInput === '') {
+            http_response_code(400);
+            echo json_encode(["exito" => false, "mensaje" => "La fecha de nacimiento es obligatoria."]);
+            exit();
+        }
+
+        $fechaNacimiento = DateTimeImmutable::createFromFormat('!Y-m-d', $fechaNacimientoInput);
+        $erroresFecha = DateTimeImmutable::getLastErrors();
+        if (
+            !$fechaNacimiento ||
+            ($erroresFecha !== false && ($erroresFecha['warning_count'] > 0 || $erroresFecha['error_count'] > 0)) ||
+            $fechaNacimiento->format('Y-m-d') !== $fechaNacimientoInput
+        ) {
+            http_response_code(400);
+            echo json_encode(["exito" => false, "mensaje" => "Ingresa una fecha de nacimiento válida."]);
+            exit();
+        }
+
+        $hoy = new DateTimeImmutable('today');
+        if ($fechaNacimiento > $hoy) {
+            http_response_code(400);
+            echo json_encode(["exito" => false, "mensaje" => "La fecha de nacimiento no puede ser futura."]);
+            exit();
+        }
+        if ($fechaNacimiento->diff($hoy)->y < 18) {
+            http_response_code(400);
+            echo json_encode(["exito" => false, "mensaje" => "Lo sentimos, solo las personas mayores de 18 años pueden solicitar una adopción."]);
             exit();
         }
 

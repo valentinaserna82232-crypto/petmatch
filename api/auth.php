@@ -133,6 +133,9 @@ switch ($action) {
         $nombre = isset($data['nombre']) ? trim($data['nombre']) : '';
         $apellido = isset($data['apellido']) ? trim($data['apellido']) : '';
         $documento = isset($data['documento']) && is_string($data['documento']) ? $data['documento'] : '';
+        $fechaNacimientoInput = isset($data['fecha_nacimiento']) && is_string($data['fecha_nacimiento'])
+            ? trim($data['fecha_nacimiento'])
+            : '';
         $correo = isset($data['correo']) ? trim($data['correo']) : '';
         $telefono = isset($data['telefono']) ? trim($data['telefono']) : '';
         $ciudad = isset($data['ciudad']) ? trim($data['ciudad']) : '';
@@ -162,10 +165,38 @@ switch ($action) {
             echo json_encode(["exito" => false, "mensaje" => "La ciudad es obligatoria"]);
             exit();
         }
+        if ($fechaNacimientoInput === '') {
+            echo json_encode(["exito" => false, "mensaje" => "La fecha de nacimiento es obligatoria."]);
+            exit();
+        }
+
+        $fechaNacimiento = DateTimeImmutable::createFromFormat('!Y-m-d', $fechaNacimientoInput);
+        $erroresFecha = DateTimeImmutable::getLastErrors();
+        if (
+            !$fechaNacimiento ||
+            ($erroresFecha !== false && ($erroresFecha['warning_count'] > 0 || $erroresFecha['error_count'] > 0)) ||
+            $fechaNacimiento->format('Y-m-d') !== $fechaNacimientoInput
+        ) {
+            echo json_encode(["exito" => false, "mensaje" => "Ingresa una fecha de nacimiento válida."]);
+            exit();
+        }
+
+        $hoy = new DateTimeImmutable('today');
+        if ($fechaNacimiento > $hoy) {
+            echo json_encode(["exito" => false, "mensaje" => "La fecha de nacimiento no puede ser futura."]);
+            exit();
+        }
+        if ($fechaNacimiento->diff($hoy)->y < 18) {
+            echo json_encode(["exito" => false, "mensaje" => "Lo sentimos, PetMatch es una plataforma exclusiva para mayores de 18 años"]);
+            exit();
+        }
 
         // El documento se conserva como texto para preservar ceros iniciales.
-        if (!preg_match('/^(\d{8}|\d{10})$/D', $documento)) {
-            echo json_encode(["exito" => false, "mensaje" => "El documento de identidad debe tener exactamente 8 o 10 dígitos numéricos"]);
+        if (!preg_match('/^[1-9]\d{7}(\d{2})?$/D', $documento)) {
+            $mensajeDocumento = strpos($documento, '0') === 0
+                ? "El documento de identidad no puede comenzar con cero"
+                : "El documento de identidad debe tener exactamente 8 o 10 dígitos numéricos";
+            echo json_encode(["exito" => false, "mensaje" => $mensajeDocumento]);
             exit();
         }
 
@@ -175,6 +206,17 @@ switch ($action) {
         $checkDocCol = $conexion->query("SHOW COLUMNS FROM usuarios LIKE 'documento'");
         if ($checkDocCol && $checkDocCol->num_rows == 0) {
             $conexion->query("ALTER TABLE usuarios ADD COLUMN documento VARCHAR(10) DEFAULT NULL");
+        }
+        $checkBirthCol = $conexion->query("SHOW COLUMNS FROM usuarios LIKE 'fecha_nacimiento'");
+        if (!$checkBirthCol) {
+            http_response_code(500);
+            echo json_encode(["exito" => false, "mensaje" => "No se pudo verificar el campo de fecha de nacimiento en la base de datos."]);
+            exit();
+        }
+        if ($checkBirthCol->num_rows == 0 && !$conexion->query("ALTER TABLE usuarios ADD COLUMN fecha_nacimiento DATE DEFAULT NULL")) {
+            http_response_code(500);
+            echo json_encode(["exito" => false, "mensaje" => "No se pudo preparar el almacenamiento de la fecha de nacimiento."]);
+            exit();
         }
 
         // Verificar correo duplicado
@@ -200,8 +242,9 @@ switch ($action) {
         $checkDocStmt->close();
 
         $hashContrasena = password_hash($contrasena, PASSWORD_DEFAULT);
-        $stmt = $conexion->prepare("INSERT INTO usuarios (nombre, apellido, documento, correo, telefono, ciudad, contrasena, rol, solicita_admin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("ssssssssi", $nombre, $apellido, $documento, $correo, $telefono, $ciudad, $hashContrasena, $rolDB, $solicita_admin);
+        $fechaNacimientoSql = $fechaNacimiento->format('Y-m-d');
+        $stmt = $conexion->prepare("INSERT INTO usuarios (nombre, apellido, documento, fecha_nacimiento, correo, telefono, ciudad, contrasena, rol, solicita_admin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("sssssssssi", $nombre, $apellido, $documento, $fechaNacimientoSql, $correo, $telefono, $ciudad, $hashContrasena, $rolDB, $solicita_admin);
 
         if ($stmt->execute()) {
             $id = $stmt->insert_id;
