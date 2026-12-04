@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, Observer, of } from 'rxjs';
-import { catchError, tap } from 'rxjs/operators';
+import { catchError, finalize, map, tap } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
 export type EstadoAnimal = 
   | 'Perdido'
@@ -103,6 +103,8 @@ export interface Avistamiento {
   es_anonimo?: boolean;
   tipo_reporte?: 'avistamiento' | 'maltrato' | 'presunto_maltrato' | 'encontrado' | 'perdido' | 'presunto_abandono';
   fecha_avistamiento?: string;
+  fecha_reporte?: string;
+  fecha_ocurrencia?: string;
   nombre_usuario?: string;
   estado?: EstadoAnimal | string;
   animal_id?: number;
@@ -160,6 +162,9 @@ export class MascotasService {
 
   private conteoNoLeidasSubject = new BehaviorSubject<number>(0);
   public conteoNoLeidas$: Observable<number> = this.conteoNoLeidasSubject.asObservable();
+  private mascotasLoadVersion = 0;
+  private cargandoMascotasSubject = new BehaviorSubject<boolean>(false);
+  public cargandoMascotas$ = this.cargandoMascotasSubject.asObservable();
 
   private loadCachedStats(): Estadisticas | null {
     try {
@@ -170,7 +175,9 @@ export class MascotasService {
     }
   }
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient) {
+    this.mascotasSubject.next(this.loadLocalMascotas());
+  }
 
   public cargarEstadisticas(): Observable<Estadisticas> {
     const ts = new Date().getTime();
@@ -226,6 +233,11 @@ export class MascotasService {
     return [];
   }
 
+  private fechaLocalActual(): string {
+    const hoy = new Date();
+    return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+  }
+
   private saveLocalMascotas(mascotas: Mascota[]) {
     localStorage.setItem('petmatch_mascotas', JSON.stringify(mascotas));
     this.mascotasSubject.next(mascotas);
@@ -233,15 +245,28 @@ export class MascotasService {
 
   // Cargar lista de mascotas DIRECTAMENTE de MySQL / TablePlus
   public cargarMascotas(especie: string = 'Todos', busqueda: string = '', estado: string = '') {
-    let url = `${this.apiMascotasUrl}?especie=${encodeURIComponent(especie)}&q=${encodeURIComponent(busqueda)}&estado=${encodeURIComponent(estado)}`;
+    const requestVersion = ++this.mascotasLoadVersion;
+    this.cargandoMascotasSubject.next(true);
+    const consultaCatalogoCompleto =
+      (especie === 'Todos' || especie === 'All') &&
+      !busqueda.trim() &&
+      (!estado || estado.toLowerCase() === 'todos' || estado.toLowerCase() === 'all');
+    const url = `${this.apiMascotasUrl}?especie=${encodeURIComponent(especie)}&q=${encodeURIComponent(busqueda)}&estado=${encodeURIComponent(estado)}`;
     this.http.get<Mascota[]>(url).pipe(
       tap((data: any) => {
-        if (Array.isArray(data)) {
-          this.saveLocalMascotas(data);
+        if (requestVersion === this.mascotasLoadVersion && Array.isArray(data)) {
+          if (consultaCatalogoCompleto) {
+            this.saveLocalMascotas(data);
+          } else {
+            this.mascotasSubject.next(data);
+          }
         }
       }),
       catchError(err => {
         console.warn('API PHP offline. Filtrando datos locales.', err);
+        if (requestVersion !== this.mascotasLoadVersion) {
+          return of(this.mascotasSubject.value);
+        }
         let list = this.loadLocalMascotas();
         if (especie !== 'Todos' && especie !== 'All') {
           if (especie === 'Otros') {
@@ -259,6 +284,11 @@ export class MascotasService {
         }
         this.mascotasSubject.next(list);
         return of(list);
+      }),
+      finalize(() => {
+        if (requestVersion === this.mascotasLoadVersion) {
+          this.cargandoMascotasSubject.next(false);
+        }
       })
     ).subscribe();
   }
@@ -300,6 +330,10 @@ export class MascotasService {
     const formData = new FormData();
     formData.append('imagen', file, file.name);
     return this.http.post<{ exito: boolean; url: string; mensaje?: string }>(this.apiUploadUrl, formData).pipe(
+      map(res => res?.exito && res.url
+        ? { ...res, url: new URL(res.url, this.apiUploadUrl).toString() }
+        : res
+      ),
       catchError(err => {
         console.warn('Error al subir imagen al servidor:', err);
         return of({ exito: false, url: '', mensaje: err.error?.mensaje || 'No se pudo validar/subir la imagen al servidor.' });
@@ -312,21 +346,17 @@ export class MascotasService {
   // 1. CREAR MASCOTA (POST)
   public agregarMascota(mascota: Omit<Mascota, 'id'>): Observable<any> {
     return this.http.post<any>(this.apiMascotasUrl, mascota).pipe(
-      tap(() => {
+      tap(res => {
+        if (res?.exito !== true) return;
         this.cargarMascotas();
         this.cargarEstadisticas().subscribe();
       }),
       catchError(err => {
-        console.warn('API offline. Guardando nueva mascota localmente.', err);
-        const current = this.loadLocalMascotas();
-        const nueva: Mascota = {
-          ...mascota,
-          id: Date.now()
-        };
-        const updated = [nueva, ...current];
-        this.saveLocalMascotas(updated);
-        this.mascotasSubject.next(updated); // Emit event
-        return of({ exito: true, mensaje: 'Mascota guardada en modo offline', id: nueva.id });
+        console.error('No se pudo guardar la mascota en la base de datos:', err);
+        return of({
+          exito: false,
+          mensaje: err.error?.mensaje || 'No se pudo guardar la mascota en la base de datos.'
+        });
       })
     );
   }
@@ -347,6 +377,7 @@ export class MascotasService {
     tipo_reporte?: string;
     es_anonimo?: boolean;
     imagen?: string;
+    fecha_avistamiento?: string;
   }): Observable<any> {
     return this.http.post<any>(`${this.apiMascotasUrl}?action=actualizar_ubicacion_existente`, payload).pipe(
       tap(() => {
@@ -368,7 +399,15 @@ export class MascotasService {
 
   // --- SISTEMA DE NOTIFICACIONES ---
 
-  public obtenerNotificaciones(usuarioId: number): Observable<{ exito: boolean; notificaciones: Notificacion[]; no_leidas: number }> {
+  public obtenerNotificaciones(usuarioId: number): Observable<{ exito: boolean; notificaciones: Notificacion[]; no_leidas: number; mensaje?: string }> {
+    if (!Number.isInteger(usuarioId) || usuarioId <= 0) {
+      return of({
+        exito: false,
+        notificaciones: this.notificacionesSubject.value,
+        no_leidas: this.conteoNoLeidasSubject.value,
+        mensaje: 'Inicia sesión para consultar tus notificaciones.'
+      });
+    }
     return this.http.get<{ exito: boolean; notificaciones: Notificacion[]; no_leidas: number }>(this.apiNotificacionesUrl).pipe(
       tap(res => {
         if (res && res.exito && Array.isArray(res.notificaciones)) {
@@ -378,33 +417,85 @@ export class MascotasService {
       }),
       catchError(err => {
         console.warn('Error al obtener notificaciones:', err);
-        return of({ exito: true, notificaciones: [], no_leidas: 0 });
+        return of({
+          exito: false,
+          notificaciones: this.notificacionesSubject.value,
+          no_leidas: this.conteoNoLeidasSubject.value,
+          mensaje: 'No se pudieron cargar las notificaciones. Inténtalo de nuevo.'
+        });
       })
     );
   }
 
   public marcarNotificacionLeida(id?: number, usuarioId?: number): Observable<any> {
     return this.http.post<any>(`${this.apiNotificacionesUrl}?action=marcar_leida`, { id }).pipe(
-      tap(() => {
-        if (usuarioId) {
+      tap(res => {
+        if (res?.exito === true && usuarioId) {
           this.obtenerNotificaciones(usuarioId).subscribe();
         }
       }),
       catchError(err => {
         console.warn('Error al marcar notificación como leída:', err);
-        return of({ exito: false });
+        return of({ exito: false, mensaje: 'No se pudo actualizar la notificación.' });
       })
     );
   }
 
   public eliminarNotificacion(id: number, usuarioId?: number): Observable<any> {
     return this.http.post<any>(`${this.apiNotificacionesUrl}?action=eliminar`, { id }).pipe(
-      tap(() => {
-        if (usuarioId) {
+      tap(res => {
+        if (res?.exito === true && usuarioId) {
           this.obtenerNotificaciones(usuarioId).subscribe();
         }
+      }),
+      catchError(err => {
+        console.warn('Error al eliminar notificación:', err);
+        return of({ exito: false, mensaje: 'No se pudo eliminar la notificación.' });
       })
     );
+  }
+
+  private favoritosStorageKey(usuarioId?: number): string {
+    let id = usuarioId || 0;
+    if (!id) {
+      try {
+        const saved = localStorage.getItem('petmatch_user');
+        id = saved ? Number(JSON.parse(saved)?.id) || 0 : 0;
+      } catch (error) {
+        console.error('No se pudo leer la sesión para cargar favoritos:', error);
+      }
+    }
+    return `petmatch_favoritos_${id > 0 ? id : 'guest'}`;
+  }
+
+  private leerFavoritos(usuarioId?: number): number[] {
+    try {
+      const saved = localStorage.getItem(this.favoritosStorageKey(usuarioId));
+      const favoritos: unknown = saved ? JSON.parse(saved) : [];
+      return Array.isArray(favoritos)
+        ? favoritos.filter((id): id is number => typeof id === 'number' && Number.isInteger(id) && id > 0)
+        : [];
+    } catch (error) {
+      console.error('No se pudieron leer los favoritos:', error);
+      return [];
+    }
+  }
+
+  public esFavorita(mascotaId: number, usuarioId?: number): boolean {
+    return this.leerFavoritos(usuarioId).includes(mascotaId);
+  }
+
+  public alternarFavorito(mascotaId: number, usuarioId?: number): boolean {
+    const favoritos = this.leerFavoritos(usuarioId);
+    const index = favoritos.indexOf(mascotaId);
+    const esFavorita = index === -1;
+    if (esFavorita) {
+      favoritos.push(mascotaId);
+    } else {
+      favoritos.splice(index, 1);
+    }
+    localStorage.setItem(this.favoritosStorageKey(usuarioId), JSON.stringify(favoritos));
+    return esFavorita;
   }
 
   private getUsuarioActualId(): number {
@@ -495,20 +586,18 @@ export class MascotasService {
 
   public crearAvistamiento(avistamiento: Avistamiento): Observable<any> {
     return this.http.post<any>(this.apiAvistamientosUrl, avistamiento).pipe(
-      tap(() => {
+      tap(res => {
+        if (res?.exito !== true) return;
         this.cargarAvistamientos();
         this.cargarMascotas();
         this.cargarEstadisticas().subscribe();
       }),
       catchError(err => {
-        console.warn('API offline. Guardando avistamiento localmente.', err);
-        const saved = localStorage.getItem('petmatch_avistamientos');
-        const list: Avistamiento[] = saved ? JSON.parse(saved) : [];
-        const nuevo = { ...avistamiento, id: Date.now(), fecha_avistamiento: new Date().toISOString().split('T')[0] };
-        list.unshift(nuevo);
-        localStorage.setItem('petmatch_avistamientos', JSON.stringify(list));
-        this.avistamientosSubject.next(list);
-        return of({ exito: true, mensaje: 'Reporte registrado exitosamente' });
+        console.error('No se pudo guardar el reporte en la base de datos:', err);
+        return of({
+          exito: false,
+          mensaje: err.error?.mensaje || err.error?.error || 'No se pudo guardar el reporte en la base de datos.'
+        });
       })
     );
   }

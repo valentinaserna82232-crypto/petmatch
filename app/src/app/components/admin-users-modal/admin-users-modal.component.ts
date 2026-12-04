@@ -262,9 +262,9 @@ import { MascotaModalComponent } from '../mascota-modal/mascota-modal.component'
                   <ion-icon name="location-outline"></ion-icon>
                   <span>{{ r.ubicacion }}</span>
                 </div>
-                <div class="meta-item" *ngIf="r.fecha_avistamiento">
+                <div class="meta-item" *ngIf="r.fecha_reporte || r.fecha_avistamiento">
                   <ion-icon name="calendar-outline"></ion-icon>
-                  <span>{{ r.fecha_avistamiento }}</span>
+                  <span>{{ r.fecha_reporte || r.fecha_avistamiento }}</span>
                 </div>
                 <div class="meta-item reporter">
                   <ion-icon name="person-outline"></ion-icon>
@@ -878,9 +878,9 @@ export class AdminUsersModalComponent implements OnInit {
       descripcion: r.descripcion || 'Sin descripción adicional',
       ubicacion: r.ubicacion || 'No especificada',
       imagen: r.imagen_evidencia || r.foto || 'assets/shapes.svg',
-      estado: (r.estado as any) || 'Buscando propietario',
+      estado: r.tipo_reporte === 'encontrado' ? 'Encontrado' : ((r.estado as any) || 'Registrado'),
       tipo_caso: (r.tipo_reporte as any) || 'encontrado',
-      fecha_reporte: r.fecha_avistamiento,
+      fecha_reporte: r.fecha_reporte || r.fecha_avistamiento,
       responsable_nombre: r.nombre_usuario || 'Comunidad PetMatch'
     };
   }

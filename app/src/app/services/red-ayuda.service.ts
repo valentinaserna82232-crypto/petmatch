@@ -6,6 +6,7 @@ export type CategoriaAyuda =
   | 'fundacion'
   | 'veterinaria'
   | 'hogar_paso'
+  | 'refugio'
   | 'policia_ambiental'
   | 'gelma'
   | 'centro_atencion'
@@ -39,6 +40,7 @@ export const CATEGORIAS_AYUDA: Array<{ id: CategoriaAyuda; nombre: string; color
   { id: 'fundacion', nombre: 'Fundaciones', color: '#c026d3' },
   { id: 'veterinaria', nombre: 'Veterinarias', color: '#06b6d4' },
   { id: 'hogar_paso', nombre: 'Hogares de paso', color: '#0f766e' },
+  { id: 'refugio', nombre: 'Refugios', color: '#7c3aed' },
   { id: 'policia_ambiental', nombre: 'Policía Ambiental', color: '#b45309' },
   { id: 'gelma', nombre: 'GELMA', color: '#eab308' },
   { id: 'centro_atencion', nombre: 'Centros de atención animal', color: '#4f46e5' },

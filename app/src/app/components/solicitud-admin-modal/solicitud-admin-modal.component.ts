@@ -90,14 +90,18 @@ import { closeOutline, documentTextOutline, imageOutline } from 'ionicons/icons'
 
         <div class="info-section tracking-section" *ngIf="adopcion.estado_general === 'Aprobada' || adopcion.estado_general === 'Seguimiento finalizado'">
           <h4 style="color: #12B76A; border-bottom-color: #12B76A;">Estado del Seguimiento</h4>
+          <p *ngIf="adopcion.fecha_entrega"><strong>Entrega confirmada:</strong> {{ adopcion.fecha_entrega | date:'dd/MM/yyyy':'UTC' }}</p>
+          <button *ngIf="adopcion.estado_general === 'Aprobada' && !adopcion.fecha_entrega" class="pm-btn-primary success" (click)="registrarEntrega()">
+            Confirmar entrega e iniciar seguimiento
+          </button>
           <p *ngIf="adopcion.estado_general === 'Seguimiento finalizado'"><strong>Proceso finalizado:</strong> Historial completo.</p>
           <div class="seguimiento-list" *ngIf="adopcion.seguimientos && adopcion.seguimientos.length > 0">
             <div *ngFor="let s of adopcion.seguimientos" class="seguimiento-item" [ngClass]="s.estado.toLowerCase()">
               <div class="seg-header">
                 <strong>Día {{ s.tipo }}</strong> - 
-                <span class="seg-status" *ngIf="s.estado === 'Completado'">Completado el {{ s.fecha_realizacion | date:'dd/MM/yyyy' }}</span>
+                <span class="seg-status" *ngIf="s.estado === 'Completado'">Completado el {{ s.fecha_realizacion | date:'dd/MM/yyyy':'UTC' }}</span>
                 <span class="seg-status" *ngIf="s.estado === 'Pendiente' && esSeguimientoDisponible(s)">Disponible (Pendiente por el adoptante)</span>
-                <span class="seg-status" *ngIf="s.estado === 'Pendiente' && !esSeguimientoDisponible(s)">No disponible (Se habilita el {{ s.fecha_programada | date:'dd/MM/yyyy' }})</span>
+                <span class="seg-status" *ngIf="s.estado === 'Pendiente' && !esSeguimientoDisponible(s)">No disponible (Se habilita el {{ s.fecha_programada | date:'dd/MM/yyyy':'UTC' }})</span>
               </div>
               <div class="seg-details" *ngIf="s.estado === 'Completado' && s.estado_animal">
                 <p><strong>Estado reportado:</strong> {{ s.estado_animal }}</p>
@@ -105,7 +109,9 @@ import { closeOutline, documentTextOutline, imageOutline } from 'ionicons/icons'
               </div>
             </div>
           </div>
-          <p *ngIf="!adopcion.seguimientos || adopcion.seguimientos.length === 0">No hay datos de seguimiento registrados.</p>
+          <p *ngIf="!adopcion.seguimientos || adopcion.seguimientos.length === 0">
+            {{ adopcion.fecha_entrega ? 'No hay datos de seguimiento registrados.' : 'Confirma la entrega para programar los seguimientos.' }}
+          </p>
         </div>
       </div>
     </ion-content>
@@ -152,7 +158,8 @@ export class AdminSolicitudModalComponent {
 
   esSeguimientoDisponible(seguimiento: any): boolean {
     if (seguimiento.estado === 'Completado') return false;
-    const hoyStr = new Date().toISOString().split('T')[0];
+    const hoy = new Date();
+    const hoyStr = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
     return hoyStr >= seguimiento.fecha_programada;
   }
 
@@ -161,18 +168,30 @@ export class AdminSolicitudModalComponent {
   }
 
   aprobar() {
-    if (confirm('¿Seguro que deseas aprobar esta solicitud e iniciar el seguimiento de adopción?')) {
+    if (confirm('¿Seguro que deseas aprobar esta solicitud? El seguimiento comenzará cuando se registre la entrega de la mascota.')) {
       this.seguimientoService.aprobarSolicitud(this.adopcion.id).subscribe({
         next: (res: any) => {
-          alert(res?.mensaje || 'Solicitud aprobada correctamente en la base de datos. Animal marcado como Adoptado.');
-          this.modalCtrl.dismiss({ accion: 'aprobada' });
-        },
-        error: () => {
-          alert('Solicitud aprobada correctamente.');
+          if (res?.exito === false) {
+            alert(res.mensaje || 'No se pudo aprobar la solicitud.');
+            return;
+          }
+          alert(res?.mensaje || 'Solicitud aprobada. Registra la entrega cuando la mascota haya sido entregada.');
           this.modalCtrl.dismiss({ accion: 'aprobada' });
         }
       });
     }
+  }
+
+  registrarEntrega() {
+    if (!confirm('Confirma que la mascota ya fue entregada al adoptante. Esta fecha iniciará los seguimientos de 7, 30, 60 y 90 días.')) return;
+    this.seguimientoService.registrarEntrega(this.adopcion.id).subscribe((res: any) => {
+      if (res?.exito !== true) {
+        alert(res?.mensaje || 'No se pudo registrar la entrega.');
+        return;
+      }
+      alert(res.mensaje || 'Entrega registrada y seguimientos programados.');
+      this.modalCtrl.dismiss({ accion: 'entrega_registrada' });
+    });
   }
 
   rechazar() {

@@ -7,7 +7,8 @@ import {
   IonHeader,
   IonToolbar,
   IonContent,
-  IonIcon
+  IonIcon,
+  IonSpinner
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { 
@@ -19,7 +20,8 @@ import {
   fishOutline, 
   addCircleOutline, 
   locationSharp, 
-  heartOutline, 
+  heartOutline,
+  heart,
   arrowUpOutline, 
   createOutline, 
   trashOutline, 
@@ -55,7 +57,8 @@ import { RevisionCasoModalComponent } from '../components/revision-caso-modal/re
     IonHeader, 
     IonToolbar, 
     IonContent, 
-    IonIcon
+    IonIcon,
+    IonSpinner
   ]
 })
 export class InicioPage implements OnInit, OnDestroy {
@@ -77,6 +80,7 @@ export class InicioPage implements OnInit, OnDestroy {
 
   estadisticas: Estadisticas | null = null;
   conteoNotificacionesNoLeidas = 0;
+  cargandoMascotas = false;
   eliminandoMascotaId: number | null = null;
 
   get totalMascotasDisponibles(): number {
@@ -249,6 +253,7 @@ export class InicioPage implements OnInit, OnDestroy {
       addCircleOutline, 
       locationSharp, 
       heartOutline, 
+      heart,
       arrowUpOutline, 
       createOutline, 
       trashOutline, 
@@ -274,6 +279,11 @@ export class InicioPage implements OnInit, OnDestroy {
 
     this.mascotasService.conteoNoLeidas$.subscribe(count => {
       this.conteoNotificacionesNoLeidas = count;
+      this.cdr.detectChanges();
+    });
+
+    this.mascotasService.cargandoMascotas$.subscribe(cargando => {
+      this.cargandoMascotas = cargando;
       this.cdr.detectChanges();
     });
 
@@ -360,7 +370,7 @@ export class InicioPage implements OnInit, OnDestroy {
   }
 
   consultarDatosYEstadisticas() {
-    this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda, this.estadoFiltro);
+    this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
     this.mascotasService.cargarEstadisticas().subscribe(stats => {
       this.estadisticas = stats;
       this.cdr.detectChanges();
@@ -369,10 +379,6 @@ export class InicioPage implements OnInit, OnDestroy {
 
   setSeccionPrincipal(seccion: 'adopciones' | 'reportes' | 'no_disponibles') {
     this.seccionPrincipal = seccion;
-    if (seccion === 'no_disponibles' && this.estadoFiltro) {
-      this.estadoFiltro = '';
-      this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
-    }
     this.cdr.detectChanges();
   }
 
@@ -401,18 +407,12 @@ export class InicioPage implements OnInit, OnDestroy {
     }
   }
 
-  estadoFiltro = '';
-
-  filtrarPorEstado(estado: string) {
-    this.estadoFiltro = estado;
-    this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda, this.estadoFiltro);
-  }
-
   badgeClass(estado?: string): string {
     switch (estado) {
       case 'Disponible para adopción': return 'badge-available';
       case 'Pendiente de revisión': return 'badge-review';
       case 'Buscando propietario': return 'badge-searching';
+      case 'Encontrado': return 'badge-searching';
       case 'En proceso de adopción': return 'badge-in-process';
       case 'Adoptado': return 'badge-adopted';
       case 'No disponible': return 'badge-nodisp';
@@ -420,15 +420,29 @@ export class InicioPage implements OnInit, OnDestroy {
     }
   }
 
+  estadoVisible(mascota: Mascota): string {
+    return mascota.tipo_caso === 'encontrado' ? 'Encontrado' : (mascota.estado || 'Disponible');
+  }
+
   seleccionarOtraEspecie(especie: string) {
     this.otraEspecieSeleccionada = especie;
     this.categoriaSeleccionada = especie ? especie : 'Otros';
     this.otrosAbierto = true;
-    this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda, this.estadoFiltro);
+    this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
   }
 
   onBuscar() {
-    this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda, this.estadoFiltro);
+    this.mascotasService.cargarMascotas(this.categoriaSeleccionada, this.busqueda);
+  }
+
+  esFavorita(mascotaId: number): boolean {
+    return this.mascotasService.esFavorita(mascotaId, this.usuarioActual?.id);
+  }
+
+  alternarFavorito(event: Event, mascota: Mascota): void {
+    event.stopPropagation();
+    this.mascotasService.alternarFavorito(mascota.id, this.usuarioActual?.id);
+    this.cdr.detectChanges();
   }
 
   toggleBusqueda() {
@@ -570,6 +584,20 @@ export class InicioPage implements OnInit, OnDestroy {
     const modal = await this.modalCtrl.create({
       component: ReporteModalComponent,
       cssClass: 'modal-reporte'
+    });
+    modal.onDidDismiss().then(({ data }) => {
+      if (!data?.reload) return;
+
+      this.seccionPrincipal = 'reportes';
+      if (['perdido', 'encontrado', 'presunto_abandono', 'maltrato'].includes(data.tipoReporte)) {
+        this.subSeccionReportes = data.tipoReporte;
+      }
+      this.categoriaSeleccionada = 'All';
+      this.otraEspecieSeleccionada = '';
+      this.otrosAbierto = false;
+      this.busqueda = '';
+      this.consultarDatosYEstadisticas();
+      this.cdr.detectChanges();
     });
     await modal.present();
   }

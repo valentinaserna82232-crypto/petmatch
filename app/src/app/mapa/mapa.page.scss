@@ -82,6 +82,14 @@
   margin: 8px 0 0;
 }
 
+.map-info-note {
+  margin: 8px 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  font-weight: 500;
+}
+
 .help-filters {
   border-top: 1px solid var(--color-border);
   margin-top: var(--space-4);
@@ -361,7 +369,7 @@
   }
 }
 
-/* Bottom Sheet Filters Panel */
+/* Filters popover, opened from the toolbar icon */
 .filters-overlay {
   position: absolute;
   top: 0;
@@ -376,19 +384,19 @@
 
 .filters-panel {
   position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 100%;
+  top: 12px;
+  bottom: auto;
+  left: 12px;
+  width: calc(100% - 24px);
   background: var(--color-bg);
-  border-top-left-radius: var(--radius-2xl);
-  border-top-right-radius: var(--radius-2xl);
+  border-radius: var(--radius-2xl);
   box-shadow: 0 -10px 40px rgba(0,0,0,0.15);
   z-index: 2000;
-  transform: translateY(100%);
+  transform: translateY(calc(-100% - 16px));
   transition: transform 400ms var(--ease-spring);
   display: flex;
   flex-direction: column;
-  max-height: 85vh;
+  max-height: calc(100% - 24px);
   
   &.open {
     transform: translateY(0);

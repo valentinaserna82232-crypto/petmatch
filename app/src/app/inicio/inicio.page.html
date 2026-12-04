@@ -214,19 +214,9 @@
       </div>
     </div>
 
-    <!-- Filtros de Estado Oficial para Administradores -->
-    <div *ngIf="authService.esAdmin && seccionPrincipal !== 'no_disponibles'" class="admin-state-filter-bar">
-      <span class="filter-label">Filtrar por Estado Oficial:</span>
-      <div class="filter-chips">
-        <button [class.active]="estadoFiltro === ''" (click)="filtrarPorEstado('')">Disponibles</button>
-        <button [class.active]="estadoFiltro === 'Pendiente de revisión'"
-          (click)="filtrarPorEstado('Pendiente de revisión')">Pendientes de Revisión</button>
-        <button [class.active]="estadoFiltro === 'Buscando propietario'"
-          (click)="filtrarPorEstado('Buscando propietario')">Buscando Propietario</button>
-        <button [class.active]="estadoFiltro === 'En evaluación'" (click)="filtrarPorEstado('En evaluación')">En
-          Evaluación</button>
-        <button [class.active]="estadoFiltro === 'todos'" (click)="filtrarPorEstado('todos')">Todos los Casos</button>
-      </div>
+    <div *ngIf="cargandoMascotas && mascotasFiltradas.length === 0" class="pets-loading" role="status">
+      <ion-spinner name="crescent"></ion-spinner>
+      <span>Cargando mascotas...</span>
     </div>
 
     <div class="pets-grid">
@@ -238,16 +228,18 @@
           <img [src]="m.imagen" [alt]="m.nombre" loading="lazy" />
 
           <!-- Badge de Estado Oficial -->
-          <div class="card-status-badge" [ngClass]="badgeClass(m.estado)">
-            {{ m.estado || 'Disponible' }}
+          <div class="card-status-badge" [ngClass]="badgeClass(m.tipo_caso === 'encontrado' ? 'Encontrado' : m.estado)">
+            {{ estadoVisible(m) }}
           </div>
 
           <div class="distance-pill">
             <ion-icon name="location-sharp"></ion-icon>
             <span>{{ m.ubicacion }}</span>
           </div>
-          <button class="fav-heart" (click)="$event.stopPropagation()">
-            <ion-icon name="heart-outline"></ion-icon>
+          <button class="fav-heart" [class.liked]="esFavorita(m.id)"
+            [attr.aria-label]="esFavorita(m.id) ? 'Quitar de favoritos' : 'Me gusta'"
+            (click)="alternarFavorito($event, m)">
+            <ion-icon [name]="esFavorita(m.id) ? 'heart' : 'heart-outline'"></ion-icon>
           </button>
         </div>
 

@@ -25,7 +25,12 @@
 
     <!-- VISTA USUARIO: MIS ADOPCIONES Y SOLICITUDES -->
     <ng-container *ngIf="authService.estaAutenticado && vistaActual === 'mis-adopciones'">
-      <div *ngIf="adopciones.length === 0" class="no-data-card animate-fade-in">
+      <div *ngIf="cargandoAdopciones && adopciones.length === 0" class="no-data-card animate-fade-in">
+        <ion-spinner name="crescent"></ion-spinner>
+        <h2>Cargando solicitudes...</h2>
+      </div>
+
+      <div *ngIf="!cargandoAdopciones && adopciones.length === 0" class="no-data-card animate-fade-in">
         <h2>No tienes solicitudes activas</h2>
         <p>Cuando solicites adoptar una mascota, podrás ver su estado aquí.</p>
       </div>
@@ -37,10 +42,18 @@
             <img [src]="adopcion.mascota.imagen" class="pet-img" alt="Mascota" (click)="verDetalleMascota(adopcion.mascota)" style="cursor: pointer;" title="Ver detalles de la mascota">
             <div class="header-info">
               <h3 class="pet-name" (click)="verDetalleMascota(adopcion.mascota)" style="cursor: pointer;" title="Ver detalles de la mascota">{{ adopcion.mascota.nombre }}</h3>
-              <p class="adopt-date">Solicitud: {{ adopcion.fecha_solicitud | date:'dd/MM/yyyy' }}</p>
+              <p class="adopt-date">Solicitud: {{ adopcion.fecha_solicitud | date:'dd/MM/yyyy':'UTC' }}</p>
               <ion-badge [color]="getColorEstado(adopcion.estado_general)">
                 {{ adopcion.estado_general }}
               </ion-badge>
+            </div>
+          </div>
+
+          <div class="status-alert warning-alert" *ngIf="adopcion.estado_general === 'Aprobada' && !adopcion.fecha_entrega && !adopcion.seguimientos.length">
+            <ion-icon name="time-outline"></ion-icon>
+            <div>
+              <strong>Solicitud aprobada</strong>
+              <p>El seguimiento empezará cuando se confirme la entrega de la mascota.</p>
             </div>
           </div>
 
@@ -93,7 +106,7 @@
                   <ng-template #noDisponible>
                     <div class="next-alert" style="background: var(--color-bg); border-color: var(--color-border); color: var(--color-text-muted);">
                       <ion-icon name="lock-closed-outline"></ion-icon>
-                      <span>🔒 Seguimiento de {{ proximo.tipo }} días<br><strong>Disponible a partir del {{ proximo.fecha_programada | date:'dd/MM/yyyy' }}</strong></span>
+                      <span>🔒 Seguimiento de {{ proximo.tipo }} días<br><strong>Disponible a partir del {{ proximo.fecha_programada | date:'dd/MM/yyyy':'UTC' }}</strong></span>
                     </div>
                     <button class="pm-btn-primary full-btn" style="opacity: 0.5; cursor: not-allowed;" (click)="$event.preventDefault()" disabled>
                       Formulario bloqueado

@@ -60,6 +60,7 @@ export interface Adopcion {
   usuario?: Usuario;
   fecha_solicitud: string;
   fecha_adopcion?: string;
+  fecha_entrega?: string | null;
   estado_general: 'Pendiente de revisión' | 'En revisión' | 'Aprobada' | 'Rechazada' | 'Cancelada' | 'Seguimiento finalizado';
   motivo_rechazo?: string;
   formulario?: FormularioAdopcion;
@@ -70,6 +71,11 @@ export interface Adopcion {
   providedIn: 'root'
 })
 export class SeguimientoService {
+  private fechaLocalActual(): string {
+    const hoy = new Date();
+    return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+  }
+
   private getBaseUrl(): string {
     const host = window.location.hostname || 'localhost';
     return `${window.location.protocol}//${host}`;
@@ -118,9 +124,21 @@ export class SeguimientoService {
   private combinarConSeguimientosLocales(backendData: Adopcion[]): Adopcion[] {
     const locales = this.adopcionesSubject.value;
     return backendData.map(b => {
+      if (!b.fecha_entrega) {
+        return { ...b, seguimientos: [] };
+      }
       const match = locales.find(l => l.id === b.id || (l.mascota_id === b.mascota_id && l.usuario_id === b.usuario_id));
       if (match && match.seguimientos && match.seguimientos.length > 0) {
-        return { ...b, seguimientos: match.seguimientos };
+        const seguimientos = [...(b.seguimientos || [])];
+        for (const local of match.seguimientos.filter(item => item.estado === 'Completado')) {
+          const index = seguimientos.findIndex(item => item.tipo === local.tipo);
+          if (index >= 0) {
+            if (seguimientos[index].estado !== 'Completado') seguimientos[index] = local;
+          } else {
+            seguimientos.push(local);
+          }
+        }
+        return { ...b, seguimientos: seguimientos.sort((a, b) => a.tipo - b.tipo) };
       }
       return b;
     });
@@ -183,7 +201,7 @@ export class SeguimientoService {
           mascota: mascota,
           usuario_id: usuario.id!,
           usuario: usuario,
-          fecha_solicitud: new Date().toISOString().split('T')[0],
+          fecha_solicitud: this.fechaLocalActual(),
           estado_general: 'Pendiente de revisión',
           formulario: formulario,
           seguimientos: []
@@ -201,30 +219,41 @@ export class SeguimientoService {
   public aprobarSolicitud(adopcionId: number): Observable<any> {
     const payload = { solicitud_id: adopcionId };
     return this.http.post<any>(`${this.apiAdopcionesUrl}?action=aprobar`, payload).pipe(
-      tap(() => {
+      tap(res => {
+        if (res?.exito !== true) return;
         const adopciones = this.adopcionesSubject.value;
         const adopcion = adopciones.find(a => a.id === adopcionId);
         if (adopcion) {
           adopcion.estado_general = 'Aprobada';
-          adopcion.fecha_adopcion = new Date().toISOString().split('T')[0];
-          const fechaActual = new Date();
-          adopcion.seguimientos = [7, 30, 60, 90].map((dias, index) => {
-            const fechaProg = new Date(fechaActual);
-            fechaProg.setDate(fechaProg.getDate() + dias);
-            return {
-              id: Date.now() + index,
-              adopcion_id: adopcion.id,
-              tipo: dias as 7|30|60|90,
-              fecha_programada: fechaProg.toISOString().split('T')[0],
-              estado: 'Pendiente'
-            };
-          });
+          adopcion.seguimientos = [];
           this.guardarAdopciones(adopciones);
         }
       }),
       catchError(err => {
         console.warn('Error backend al aprobar:', err);
         return of({ exito: false, mensaje: err.error?.mensaje || 'No se pudo aprobar la solicitud.' });
+      })
+    );
+  }
+
+  public registrarEntrega(adopcionId: number): Observable<any> {
+    return this.http.post<any>(`${this.apiAdopcionesUrl}?action=registrar_entrega`, {
+      solicitud_id: adopcionId
+    }, { withCredentials: true }).pipe(
+      tap(res => {
+        if (res?.exito !== true) return;
+        const adopciones = this.adopcionesSubject.value;
+        const adopcion = adopciones.find(a => a.id === adopcionId);
+        if (adopcion) {
+          adopcion.fecha_entrega = res.fecha_entrega;
+          adopcion.fecha_adopcion = res.fecha_entrega;
+          this.guardarAdopciones(adopciones);
+        }
+        this.cargarAdopcionesBackend();
+      }),
+      catchError(err => {
+        console.warn('Error al registrar la entrega:', err);
+        return of({ exito: false, mensaje: err.error?.mensaje || 'No se pudo registrar la entrega.' });
       })
     );
   }
@@ -263,7 +292,7 @@ export class SeguimientoService {
     if (adopcion && adopcion.seguimientos) {
       const seguimiento = adopcion.seguimientos.find(s => s.id === seguimientoId);
       if (seguimiento) {
-        const hoyStr = new Date().toISOString().split('T')[0];
+        const hoyStr = this.fechaLocalActual();
         seguimiento.fecha_realizacion = hoyStr;
         seguimiento.estado = 'Completado';
         seguimiento.estado_animal = datosFormulario.estado_animal;

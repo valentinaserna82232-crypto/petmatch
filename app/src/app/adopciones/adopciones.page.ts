@@ -74,9 +74,9 @@ export class AdopcionesPage {
       descripcion: r.descripcion || 'Sin descripción',
       ubicacion: r.ubicacion || 'No especificada',
       imagen: r.imagen_evidencia || r.foto || 'assets/shapes.svg',
-      estado: (r.estado as any) || 'Buscando propietario',
+      estado: r.tipo_reporte === 'encontrado' ? 'Encontrado' : ((r.estado as any) || 'Registrado'),
       tipo_caso: (r.tipo_reporte as any) || 'encontrado',
-      fecha_reporte: r.fecha_avistamiento,
+      fecha_reporte: r.fecha_reporte || r.fecha_avistamiento,
       responsable_nombre: r.nombre_usuario || 'Comunidad PetMatch'
     };
 

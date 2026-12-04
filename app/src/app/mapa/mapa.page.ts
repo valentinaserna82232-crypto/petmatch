@@ -59,24 +59,34 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
   lugaresAyuda: LugarAyuda[] = [];
   readonly categoriasAyuda = CATEGORIAS_AYUDA;
   mostrarLugaresAyuda = true;
+  borradorMostrarLugaresAyuda = true;
   filtrosLugarAyuda: Record<CategoriaAyuda, boolean> = {
     fundacion: true,
     veterinaria: true,
     hogar_paso: true,
+    refugio: true,
     policia_ambiental: true,
     gelma: true,
     centro_atencion: true,
     otros: true
   };
+  borradorFiltrosLugarAyuda: Record<CategoriaAyuda, boolean> = { ...this.filtrosLugarAyuda };
   errorLugaresAyuda = '';
   private marcadoresAyuda = new Map<number, L.Marker>();
   private lugarAyudaPendienteId: number | null = null;
   
   // Filters
   filtroEspecie: string = 'Todas';
-  filtroZona: string = 'Todas'; // Rionegro by default in dummy
+  filtroZona: string = 'Todas';
   filtroEstado: string = 'Todos';
-  
+  filtroFechaDesde = '';
+  filtroFechaHasta = '';
+  borradorFiltroEspecie = 'Todas';
+  borradorFiltroZona = 'Todas';
+  borradorFiltroEstado = 'Todos';
+  borradorFiltroFechaDesde = '';
+  borradorFiltroFechaHasta = '';
+
   filtrosAbiertos: boolean = false;
 
   // Selección de Ubicación
@@ -104,7 +114,7 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
     this.mascotasService.cargarMascotas();
     this.mascotasService.mascotas$.subscribe(lista => {
       this.mascotas = lista;
-      this.generateDummyCoordinates();
+      this.buildRealCoordinateMarkers();
       this.renderMarkers();
       this.cdr.detectChanges();
     });
@@ -161,34 +171,44 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
     }
   }
 
-  // Genera coordenadas ficticias consistentes basadas en el ID alrededor de Rionegro, Antioquia
-  generateDummyCoordinates() {
-    const baseLat = 6.1551;
-    const baseLng = -75.3737;
-    
-    this.mapMarkers = this.mascotas.map(m => {
-      let lat = m.lat;
-      let lng = m.lng;
-      
-      if (lat === undefined || lat === null || lng === undefined || lng === null) {
-        // Usar el ID para crear un offset determinista
-        const seed1 = Math.sin(m.id * 12.9898) * 43758.5453;
-        const seed2 = Math.cos(m.id * 78.233) * 43758.5453;
-        
-        const latOffset = (seed1 - Math.floor(seed1) - 0.5) * 0.04; // aprox +/- 4km
-        const lngOffset = (seed2 - Math.floor(seed2) - 0.5) * 0.04;
-        lat = baseLat + latOffset;
-        lng = baseLng + lngOffset;
-      }
-      
-      return {
-        id: m.id,
-        lat: lat,
-        lng: lng,
-        mascota: m,
-        category: this.getCategory(m)
-      };
+  buildRealCoordinateMarkers() {
+    this.mapMarkers = this.mascotas.flatMap(m => {
+      const coordenadas = this.coordenadasValidas(m);
+      if (!coordenadas) return [];
+      const { lat, lng } = coordenadas;
+      return [{ id: m.id, lat, lng, mascota: m, category: this.getCategory(m) }];
     });
+  }
+
+  private coordenadasValidas(mascota: Mascota): { lat: number; lng: number } | null {
+    if (mascota.lat === undefined || mascota.lat === null || mascota.lng === undefined || mascota.lng === null) {
+      return null;
+    }
+    const lat = Number(mascota.lat);
+    const lng = Number(mascota.lng);
+    return Number.isFinite(lat) && Number.isFinite(lng) &&
+      lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180
+      ? { lat, lng }
+      : null;
+  }
+
+  get mascotasSinCoordenadas(): number {
+    return this.mascotas.filter(mascota => !this.coordenadasValidas(mascota)).length;
+  }
+
+  get especiesDisponibles(): string[] {
+    return [...new Set(this.mascotas.map(m => m.especie?.trim()).filter((value): value is string => !!value))]
+      .sort((a, b) => a.localeCompare(b));
+  }
+
+  get zonasDisponibles(): string[] {
+    return [...new Set(this.mascotas.map(m => this.obtenerZona(m.ubicacion)).filter((value): value is string => !!value))]
+      .sort((a, b) => a.localeCompare(b));
+  }
+
+  private obtenerZona(ubicacion: string | undefined): string | null {
+    const zona = ubicacion?.trim().replace(/\s+/g, ' ');
+    return zona && zona.toLowerCase() !== 'no especificada' ? zona : null;
   }
 
   getCategory(m: Mascota): string {
@@ -205,8 +225,19 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
   get filteredMarkers() {
     return this.mapMarkers.filter(marker => {
       // Filtro Especie
-      if (this.filtroEspecie !== 'Todas' && marker.mascota.especie.toLowerCase() !== this.filtroEspecie.toLowerCase()) {
+      if (this.filtroEspecie !== 'Todas' && (marker.mascota.especie || '').toLowerCase() !== this.filtroEspecie.toLowerCase()) {
         return false;
+      }
+
+      const zona = this.obtenerZona(marker.mascota.ubicacion);
+      if (this.filtroZona !== 'Todas' && zona !== this.filtroZona) return false;
+
+      if (this.filtroFechaDesde || this.filtroFechaHasta) {
+        const fecha = (marker.mascota.fecha_reporte || marker.mascota.fecha_registro || '').slice(0, 10);
+        if (!fecha || (this.filtroFechaDesde && fecha < this.filtroFechaDesde) ||
+            (this.filtroFechaHasta && fecha > this.filtroFechaHasta)) {
+          return false;
+        }
       }
       
       // Filtro Estado/Categoría
@@ -224,7 +255,6 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
         }
       }
       
-      // Zona es dummy, todos están en Rionegro
       return true;
     });
   }
@@ -398,7 +428,6 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
           // Opcional: centrar el mapa en el usuario (descomentar si se desea)
           // this.map.setView([this.userLat, this.userLng], 14);
           
-          this.updateDistances();
         }
       },
       (error) => {
@@ -406,41 +435,6 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
       },
       { enableHighAccuracy: true }
     );
-  }
-
-  updateDistances() {
-    // Si queremos actualizar la UI con distancias calculadas en la vista principal
-    // Por ahora solo calculamos para la vista de detalle o actualizamos m.ubicacion
-    if (this.userLat !== undefined && this.userLng !== undefined) {
-      this.mapMarkers.forEach(m => {
-        const d = this.calculateDistance(this.userLat!, this.userLng!, m.lat, m.lng);
-        if (d < 1) {
-          m.mascota.ubicacion = `A ${Math.round(d * 1000)} m de ti`;
-        } else {
-          m.mascota.ubicacion = `A ${d.toFixed(1)} km de ti`;
-        }
-      });
-      // Re-render markers if necessary to update popup contents
-      this.renderMarkers();
-    }
-  }
-  
-  calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
-    const R = 6371; // Radio de la tierra en km
-    const dLat = this.deg2rad(lat2 - lat1);
-    const dLon = this.deg2rad(lon2 - lon1);
-    const a = 
-      Math.sin(dLat/2) * Math.sin(dLat/2) +
-      Math.cos(this.deg2rad(lat1)) * Math.cos(this.deg2rad(lat2)) * 
-      Math.sin(dLon/2) * Math.sin(dLon/2)
-      ; 
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)); 
-    const d = R * c; 
-    return d;
-  }
-  
-  deg2rad(deg: number): number {
-    return deg * (Math.PI/180);
   }
 
   createCustomIcon(color: string) {
@@ -516,6 +510,13 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
       
       this.markerClusterGroup?.addLayer(marker);
     });
+
+    if (markersToRender.length === 1) {
+      this.map.setView([markersToRender[0].lat, markersToRender[0].lng], 14);
+    } else if (markersToRender.length > 1) {
+      const positions = markersToRender.map(marker => [marker.lat, marker.lng] as L.LatLngTuple);
+      this.map.fitBounds(L.latLngBounds(positions), { padding: [36, 36], maxZoom: 13 });
+    }
   }
 
   private createHelpIcon(color: string): L.DivIcon {
@@ -615,9 +616,7 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
   }
 
   cambiarFiltroLugarAyuda(categoria: CategoriaAyuda, event: Event) {
-    this.filtrosLugarAyuda[categoria] = (event.target as HTMLInputElement).checked;
-    this.renderHelpMarkers();
-    this.cdr.detectChanges();
+    this.borradorFiltrosLugarAyuda[categoria] = (event.target as HTMLInputElement).checked;
   }
 
   nombreCategoriaAyuda(categoria: CategoriaAyuda): string {
@@ -646,6 +645,13 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
   }
 
   aplicarFiltros() {
+    this.filtroEspecie = this.borradorFiltroEspecie;
+    this.filtroZona = this.borradorFiltroZona;
+    this.filtroEstado = this.borradorFiltroEstado;
+    this.filtroFechaDesde = this.borradorFiltroFechaDesde;
+    this.filtroFechaHasta = this.borradorFiltroFechaHasta;
+    this.mostrarLugaresAyuda = this.borradorMostrarLugaresAyuda;
+    this.filtrosLugarAyuda = { ...this.borradorFiltrosLugarAyuda };
     this.filtrosAbiertos = false;
     this.renderMarkers();
     this.renderHelpMarkers();
@@ -653,17 +659,28 @@ export class MapaPage implements OnInit, OnDestroy, AfterViewInit {
   }
 
   limpiarFiltros() {
-    this.filtroEspecie = 'Todas';
-    this.filtroZona = 'Todas';
-    this.filtroEstado = 'Todos';
-    this.mostrarLugaresAyuda = true;
+    this.borradorFiltroEspecie = 'Todas';
+    this.borradorFiltroZona = 'Todas';
+    this.borradorFiltroEstado = 'Todos';
+    this.borradorFiltroFechaDesde = '';
+    this.borradorFiltroFechaHasta = '';
+    this.borradorMostrarLugaresAyuda = true;
     for (const categoria of this.categoriasAyuda) {
-      this.filtrosLugarAyuda[categoria.id] = true;
+      this.borradorFiltrosLugarAyuda[categoria.id] = true;
     }
     this.aplicarFiltros();
   }
 
   toggleFiltros() {
+    if (!this.filtrosAbiertos) {
+      this.borradorFiltroEspecie = this.filtroEspecie;
+      this.borradorFiltroZona = this.filtroZona;
+      this.borradorFiltroEstado = this.filtroEstado;
+      this.borradorFiltroFechaDesde = this.filtroFechaDesde;
+      this.borradorFiltroFechaHasta = this.filtroFechaHasta;
+      this.borradorMostrarLugaresAyuda = this.mostrarLugaresAyuda;
+      this.borradorFiltrosLugarAyuda = { ...this.filtrosLugarAyuda };
+    }
     this.filtrosAbiertos = !this.filtrosAbiertos;
   }
 

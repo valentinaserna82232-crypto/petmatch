@@ -31,12 +31,15 @@
 
     <!-- Leyenda Flotante -->
     <div class="map-legend animate-slide-up" *ngIf="!modoSeleccion">
-      <div class="legend-title">Marcadores de mascotas</div>
+      <div class="legend-title">Marcadores · {{ filteredMarkers.length }}</div>
       <div class="legend-item"><span class="color-dot" style="background: #10b981;"></span> Adopción</div>
       <div class="legend-item"><span class="color-dot" style="background: #3b82f6;"></span> Perdido</div>
       <div class="legend-item"><span class="color-dot" style="background: #f97316;"></span> Encontrado</div>
       <div class="legend-item"><span class="color-dot" style="background: #8b5cf6;"></span> Abandonado</div>
       <div class="legend-item"><span class="color-dot" style="background: #ef4444;"></span> Posible maltrato</div>
+      <p *ngIf="mascotasSinCoordenadas > 0" class="map-info-note">
+        {{ mascotasSinCoordenadas }} mascota(s) sin coordenadas verificadas; no se muestran en el mapa.
+      </p>
       <details class="help-legend">
         <summary>Red de Ayuda</summary>
         <div class="legend-item" *ngFor="let categoria of categoriasAyuda">
@@ -54,7 +57,7 @@
     </div>
   </div>
 
-  <!-- Panel de Filtros Flotante (BottomSheet style) -->
+  <!-- El panel solo se muestra al abrirlo desde el icono de filtros. -->
   <div class="filters-panel" [class.open]="filtrosAbiertos">
     <div class="filters-header">
       <h3>Filtros de Mapa</h3>
@@ -66,24 +69,33 @@
     <div class="filters-body">
       <div class="form-group">
         <label>Especie</label>
-        <select class="pm-input" [(ngModel)]="filtroEspecie" (change)="aplicarFiltros()">
+        <select class="pm-input" [(ngModel)]="borradorFiltroEspecie">
           <option value="Todas">Todas</option>
-          <option value="Perro">Perro</option>
-          <option value="Gato">Gato</option>
-          <option value="Ave">Ave</option>
+          <option *ngFor="let especie of especiesDisponibles" [value]="especie">{{ especie }}</option>
         </select>
       </div>
 
       <div class="form-group">
-        <label>Zona</label>
-        <select class="pm-input" [(ngModel)]="filtroZona" (change)="aplicarFiltros()">
-          <option value="Todas">Todas (Rionegro)</option>
+        <label>Zona / ubicación registrada</label>
+        <select class="pm-input" [(ngModel)]="borradorFiltroZona">
+          <option value="Todas">Todas</option>
+          <option *ngFor="let zona of zonasDisponibles" [value]="zona">{{ zona }}</option>
         </select>
+      </div>
+
+      <div class="form-group">
+        <label>Fecha del reporte, desde</label>
+        <input class="pm-input" type="date" [(ngModel)]="borradorFiltroFechaDesde" [max]="borradorFiltroFechaHasta || null" />
+      </div>
+
+      <div class="form-group">
+        <label>Hasta</label>
+        <input class="pm-input" type="date" [(ngModel)]="borradorFiltroFechaHasta" [min]="borradorFiltroFechaDesde || null" />
       </div>
 
       <div class="form-group">
         <label>Estado / Categoría</label>
-        <select class="pm-input" [(ngModel)]="filtroEstado" (change)="aplicarFiltros()">
+        <select class="pm-input" [(ngModel)]="borradorFiltroEstado">
           <option value="Todos">Todos</option>
           <option value="Adopción">En Adopción</option>
           <option value="Perdido">Perdidos</option>
@@ -97,7 +109,7 @@
         <div class="help-filters__heading">
           <h4 id="help-filters-title">Red de Ayuda</h4>
           <label class="help-toggle">
-            <input type="checkbox" [(ngModel)]="mostrarLugaresAyuda" (ngModelChange)="renderHelpMarkers()" />
+            <input type="checkbox" [(ngModel)]="borradorMostrarLugaresAyuda" />
             Mostrar lugares
           </label>
         </div>
@@ -108,8 +120,8 @@
         <label class="help-category-filter" *ngFor="let categoria of categoriasAyuda">
           <input
             type="checkbox"
-            [checked]="filtrosLugarAyuda[categoria.id]"
-            [disabled]="!mostrarLugaresAyuda"
+            [checked]="borradorFiltrosLugarAyuda[categoria.id]"
+            [disabled]="!borradorMostrarLugaresAyuda"
             (change)="cambiarFiltroLugarAyuda(categoria.id, $event)"
           />
           <span class="color-dot" [style.background]="categoria.color"></span>
@@ -126,7 +138,7 @@
       </div>
       <div class="filter-actions">
         <button class="pm-btn-outline clear-btn" (click)="limpiarFiltros()">Limpiar</button>
-        <button class="pm-btn-primary apply-btn" (click)="toggleFiltros()">Cerrar</button>
+        <button class="pm-btn-primary apply-btn" (click)="aplicarFiltros()">Aplicar filtros</button>
       </div>
     </div>
   </div>

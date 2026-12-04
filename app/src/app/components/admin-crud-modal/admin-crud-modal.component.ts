@@ -103,7 +103,7 @@ import { AuthService } from '../../services/auth.service';
           <label>📋 Tipo de Caso *</label>
           <select [(ngModel)]="form.tipo_caso" (ngModelChange)="onTipoCasoChange($event)" class="pm-input">
             <option value="adopcion_directa">🏠 Adopción Directa (Animal disponible para adoptar)</option>
-            <option value="encontrado">🔍 Animal Encontrado (Buscando propietario, 30 días)</option>
+            <option value="encontrado">🔍 Animal Encontrado (búsqueda de propietario, 30 días)</option>
             <option value="perdido">📢 Animal Perdido (Reportado por propietario)</option>
             <option value="presunto_abandono">⚠️ Presunto Abandono (En evaluación)</option>
             <option value="maltrato">⚠️ Presunto Maltrato Animal (En evaluación)</option>
@@ -154,9 +154,10 @@ import { AuthService } from '../../services/auth.service';
 
           <!-- Previsualización -->
           <div *ngIf="imagenPreview" class="img-preview-box">
-            <img [src]="imagenPreview" alt="Vista previa" class="img-preview" />
+            <img [src]="imagenPreview" alt="Imagen seleccionada" class="img-preview" (error)="onImagenError()" />
             <button type="button" class="remove-img-btn" (click)="quitarImagen()">✕ Quitar foto</button>
           </div>
+          <p *ngIf="errorImagen" class="image-error" role="alert">{{ errorImagen }}</p>
 
           <!-- Botón subir desde dispositivo -->
           <div class="upload-area" (click)="fileInput.click()">
@@ -179,7 +180,7 @@ import { AuthService } from '../../services/auth.service';
             Eliminar Registro (Delete)
           </button>
           
-          <button class="pm-btn-primary full-btn" (click)="guardar()">
+          <button class="pm-btn-primary full-btn" [disabled]="subiendoImagen" (click)="guardar()">
             <ion-icon name="save-outline"></ion-icon>
             {{ mascotaExistente ? 'Guardar Cambios (Update)' : 'Publicar Mascota' }}
           </button>
@@ -284,6 +285,11 @@ import { AuthService } from '../../services/auth.service';
       height: 250px;
       object-fit: cover;
       display: block;
+    }
+    .image-error {
+      color: #b42318;
+      font-size: 0.85rem;
+      margin: 6px 0;
     }
     .remove-img-btn {
       position: absolute;
@@ -392,7 +398,9 @@ export class AdminCrudModalComponent implements OnInit {
   esOtroEspecie = false;
   especieEspecifica = '';
   imagenPreview: string | null = null;
+  errorImagen: string | null = null;
   subiendoImagen = false;
+  private versionSubidaImagen = 0;
   sugerenciasUbicacion: Array<{ display_name: string; lat: string; lon: string }> = [];
   private temporizadorUbicacion: ReturnType<typeof setTimeout> | undefined;
 
@@ -408,7 +416,7 @@ export class AdminCrudModalComponent implements OnInit {
     ubicacion: '',
     lat: undefined,
     lng: undefined,
-    imagen: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=800&q=80',
+    imagen: '',
     responsable_nombre: 'Fundación PetMatch',
     tipo_caso: 'adopcion_directa',
     estado: 'Disponible para adopción'
@@ -469,40 +477,98 @@ export class AdminCrudModalComponent implements OnInit {
     const input = event.target as HTMLInputElement;
     if (!input.files || input.files.length === 0) return;
     const file = input.files[0];
+    input.value = '';
 
-    // Previsualizar localmente de inmediato
+    const version = ++this.versionSubidaImagen;
+    this.errorImagen = null;
+    this.form.imagen = '';
+    this.imagenPreview = null;
+    this.subiendoImagen = true;
     const reader = new FileReader();
     reader.onload = (e) => {
-      this.imagenPreview = e.target?.result as string;
-      this.form.imagen = this.imagenPreview; // usar base64 como fallback inmediato
+      const resultado = e.target?.result;
+      if (version === this.versionSubidaImagen && this.subiendoImagen && typeof resultado === 'string') {
+        this.imagenPreview = resultado;
+        this.cdr.detectChanges();
+      }
+    };
+    reader.onerror = () => {
+      if (version === this.versionSubidaImagen) {
+        this.errorImagen = 'No se pudo leer el archivo seleccionado.';
+        this.cdr.detectChanges();
+      }
     };
     reader.readAsDataURL(file);
 
-    // Subir al servidor en paralelo
-    this.subiendoImagen = true;
-    this.mascotasService.subirImagen(file).subscribe(res => {
-      this.subiendoImagen = false;
-      if (res.exito && res.url) {
-        this.form.imagen = res.url;
-        this.imagenPreview = res.url;
+    this.mascotasService.subirImagen(file).subscribe({
+      next: res => {
+        if (version !== this.versionSubidaImagen) return;
+        this.subiendoImagen = false;
+        if (res.exito && res.url) {
+          this.form.imagen = res.url;
+          this.imagenPreview = res.url;
+          this.errorImagen = null;
+        } else {
+          this.form.imagen = '';
+          this.imagenPreview = null;
+          this.errorImagen = res.mensaje || 'No se pudo subir la imagen. Inténtalo de nuevo.';
+        }
+        this.cdr.detectChanges();
+      },
+      error: error => {
+        if (version !== this.versionSubidaImagen) return;
+        this.subiendoImagen = false;
+        this.form.imagen = '';
+        this.imagenPreview = null;
+        this.errorImagen = error?.error?.mensaje || 'No se pudo subir la imagen. Inténtalo de nuevo.';
+        this.cdr.detectChanges();
       }
     });
   }
 
   onUrlChanged(url: string) {
-    if (url && url.startsWith('http')) {
-      this.imagenPreview = url;
-    }
+    this.versionSubidaImagen++;
+    this.subiendoImagen = false;
+    this.errorImagen = null;
+    const urlLimpia = url.trim();
+    this.imagenPreview = this.esUrlHttpValida(urlLimpia) ? urlLimpia : null;
   }
 
   quitarImagen() {
+    this.versionSubidaImagen++;
+    this.subiendoImagen = false;
+    this.errorImagen = null;
     this.imagenPreview = null;
     this.form.imagen = '';
+    if (this.fileInputRef) this.fileInputRef.nativeElement.value = '';
+  }
+
+  onImagenError() {
+    this.imagenPreview = null;
+    this.errorImagen = 'No se pudo mostrar la imagen. Selecciónala nuevamente o revisa la URL.';
+    this.cdr.detectChanges();
+  }
+
+  private esUrlHttpValida(url: string): boolean {
+    try {
+      const parsed = new URL(url);
+      return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && !!parsed.hostname;
+    } catch {
+      return false;
+    }
   }
 
   guardar() {
+    if (this.subiendoImagen) {
+      alert('Espera a que termine la carga de la imagen.');
+      return;
+    }
     if (!this.form.nombre.trim()) {
       alert('Por favor escribe el nombre de la mascota');
+      return;
+    }
+    if (!this.form.imagen?.trim() || !this.imagenPreview) {
+      alert('Selecciona y espera a que se cargue una imagen antes de publicar la mascota.');
       return;
     }
 
@@ -577,7 +643,11 @@ export class AdminCrudModalComponent implements OnInit {
           }
 
           // Solo una mascota diferente confirmada puede crear un registro independiente.
-          this.mascotasService.agregarMascota(payload).subscribe(() => {
+          this.mascotasService.agregarMascota(payload).subscribe(res => {
+            if (res?.exito !== true) {
+              alert(res?.mensaje || 'No se pudo guardar la mascota en la base de datos. Inténtalo nuevamente.');
+              return;
+            }
             let msg = 'Mascota registrada con éxito en TablePlus / MySQL';
             if (payload.tipo_caso === 'maltrato') {
               msg = '¡Caso de presunto maltrato registrado con éxito! Pasa a evaluación administrativa.\n\nRecuerda los canales oficiales de orientación:\n• Línea 123 (Emergencias)\n• Línea 122 GELMA (Fiscalía General)\n• Inspección de Policía de Protección Animal';

@@ -127,6 +127,11 @@ import { AuthService } from '../../services/auth.service';
           <small *ngIf="lat && lng" style="color: var(--color-text-muted); display: block; margin-top: 4px; font-family: monospace;">Lat: {{ lat | number:'1.4-4' }}, Lng: {{ lng | number:'1.4-4' }}</small>
         </div>
 
+        <div class="form-group">
+          <label>Fecha en que ocurrió el hecho *</label>
+          <input type="date" [(ngModel)]="fechaOcurrencia" [max]="fechaMaxima" class="pm-input" />
+        </div>
+
         <!-- FOTO DE EVIDENCIA -->
         <div class="form-group">
           <label class="required-photo-label">
@@ -135,9 +140,10 @@ import { AuthService } from '../../services/auth.service';
 
           <!-- Previsualización -->
           <div *ngIf="imagenPreview" class="img-preview-box">
-            <img [src]="imagenPreview" alt="Vista previa" class="img-preview" />
+            <img [src]="imagenPreview" alt="Imagen seleccionada" class="img-preview" (error)="onImagenError()" />
             <button type="button" class="remove-img-btn" (click)="quitarImagen()">✕ Quitar</button>
           </div>
+          <p *ngIf="errorImagen" class="photo-hint photo-error" role="alert">{{ errorImagen }}</p>
 
           <!-- Botón subir desde dispositivo -->
           <div class="upload-area" (click)="fileInput.click()">
@@ -167,7 +173,8 @@ import { AuthService } from '../../services/auth.service';
           </label>
         </div>
 
-        <button class="pm-btn-primary full-width" [class.danger-btn]="tipoReporte === 'maltrato'" (click)="enviarReporte()">
+        <button class="pm-btn-primary full-width" [class.danger-btn]="tipoReporte === 'maltrato'"
+          [disabled]="subiendoImagen" (click)="enviarReporte()">
           <ion-icon name="paper-plane-outline"></ion-icon>
           {{ tipoReporte === 'maltrato' ? 'Enviar Denuncia Anónima de Maltrato' : 'Enviar Reporte de Avistamiento' }}
         </button>
@@ -341,6 +348,9 @@ import { AuthService } from '../../services/auth.service';
       margin-top: 6px;
       display: block;
     }
+    .photo-error {
+      color: var(--color-danger, #b42318);
+    }
     .pm-input {
       width: 100%;
       padding: 14px 16px;
@@ -449,11 +459,15 @@ export class ReporteModalComponent {
   lng: number | undefined;
   sugerenciasUbicacion: Array<{ display_name: string; lat: string; lon: string }> = [];
   private temporizadorUbicacion: ReturnType<typeof setTimeout> | undefined;
-  imagen_evidencia = 'https://images.unsplash.com/photo-1548767797-d8c844163c4c?auto=format&fit=crop&w=800&q=80';
-  imagenPreview: string | null = 'https://images.unsplash.com/photo-1548767797-d8c844163c4c?auto=format&fit=crop&w=800&q=80';
+  imagen_evidencia = '';
+  imagenPreview: string | null = null;
+  errorImagen: string | null = null;
   subiendoImagen = false;
+  private versionSubidaImagen = 0;
   descripcion = '';
   esAnonimo = false;
+  fechaOcurrencia = '';
+  fechaMaxima = '';
 
   constructor(
     private modalCtrl: ModalController,
@@ -462,44 +476,99 @@ export class ReporteModalComponent {
     private authService: AuthService
   ) {
     addIcons({ closeCircleOutline, paperPlaneOutline, shieldCheckmarkOutline, warningOutline, cameraOutline, cloudUploadOutline, locationOutline });
+    this.fechaOcurrencia = this.fechaLocal(new Date());
+    this.fechaMaxima = this.fechaOcurrencia;
+    this.esAnonimo = !this.authService.usuarioActual;
+  }
+
+  private fechaLocal(fecha: Date): string {
+    const mes = String(fecha.getMonth() + 1).padStart(2, '0');
+    const dia = String(fecha.getDate()).padStart(2, '0');
+    return `${fecha.getFullYear()}-${mes}-${dia}`;
   }
 
   onArchivoSeleccionado(event: Event) {
     const input = event.target as HTMLInputElement;
     if (!input.files || input.files.length === 0) return;
     const file = input.files[0];
+    input.value = '';
 
+    const version = ++this.versionSubidaImagen;
+    this.errorImagen = null;
+    this.imagenPreview = null;
+    this.imagen_evidencia = '';
+    this.subiendoImagen = true;
     const reader = new FileReader();
     reader.onload = (e) => {
-      this.imagenPreview = e.target?.result as string;
-      this.imagen_evidencia = this.imagenPreview;
+      const resultado = e.target?.result;
+      if (version === this.versionSubidaImagen && this.subiendoImagen && typeof resultado === 'string') {
+        this.imagenPreview = resultado;
+        this.cdr.detectChanges();
+      }
+    };
+    reader.onerror = () => {
+      if (version === this.versionSubidaImagen) {
+        this.errorImagen = 'No se pudo leer el archivo seleccionado.';
+        this.cdr.detectChanges();
+      }
     };
     reader.readAsDataURL(file);
 
-    this.subiendoImagen = true;
     this.mascotasService.subirImagen(file).subscribe({
       next: (res) => {
+        if (version !== this.versionSubidaImagen) return;
         this.subiendoImagen = false;
         if (res.exito && res.url) {
           this.imagen_evidencia = res.url;
           this.imagenPreview = res.url;
+          this.errorImagen = null;
+        } else {
+          this.imagen_evidencia = '';
+          this.imagenPreview = null;
+          this.errorImagen = res.mensaje || 'No se pudo subir la imagen. Inténtalo de nuevo.';
         }
+        this.cdr.detectChanges();
       },
-      error: () => {
+      error: (error) => {
+        if (version !== this.versionSubidaImagen) return;
         this.subiendoImagen = false;
+        this.imagen_evidencia = '';
+        this.imagenPreview = null;
+        this.errorImagen = error?.error?.mensaje || 'No se pudo subir la imagen. Inténtalo de nuevo.';
+        this.cdr.detectChanges();
       }
     });
   }
 
   onUrlChanged(url: string) {
-    if (url && url.startsWith('http')) {
-      this.imagenPreview = url;
-    }
+    this.versionSubidaImagen++;
+    this.subiendoImagen = false;
+    this.errorImagen = null;
+    const urlLimpia = url.trim();
+    this.imagenPreview = this.esUrlHttpValida(urlLimpia) ? urlLimpia : null;
   }
 
   quitarImagen() {
+    this.versionSubidaImagen++;
+    this.subiendoImagen = false;
+    this.errorImagen = null;
     this.imagenPreview = null;
     this.imagen_evidencia = '';
+  }
+
+  onImagenError() {
+    this.imagenPreview = null;
+    this.errorImagen = 'No se pudo mostrar la imagen. Selecciónala nuevamente o revisa la URL.';
+    this.cdr.detectChanges();
+  }
+
+  private esUrlHttpValida(url: string): boolean {
+    try {
+      const parsed = new URL(url);
+      return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && !!parsed.hostname;
+    } catch {
+      return false;
+    }
   }
 
   onEspecieChange() {
@@ -511,8 +580,23 @@ export class ReporteModalComponent {
   }
 
   enviarReporte() {
-    if (!this.nombre_animal.trim() || !this.ubicacion.trim() || !this.descripcion.trim() || !this.imagen_evidencia.trim()) {
+    if (this.subiendoImagen) {
+      alert('Espera a que termine la carga de la imagen.');
+      return;
+    }
+    if (!this.nombre_animal.trim() || !this.ubicacion.trim() || !this.descripcion.trim()
+      || !this.imagen_evidencia.trim() || !this.imagenPreview) {
       alert('Por favor completa todos los campos, incluyendo la foto de evidencia.');
+      return;
+    }
+    if (!this.fechaOcurrencia || this.fechaOcurrencia > this.fechaMaxima) {
+      alert('Selecciona una fecha válida que no sea futura.');
+      return;
+    }
+
+    const usuarioActual = this.authService.usuarioActual;
+    if (!this.esAnonimo && !usuarioActual) {
+      alert('Inicia sesión para que tu nombre aparezca en el reporte, o selecciona la opción anónima.');
       return;
     }
 
@@ -524,10 +608,6 @@ export class ReporteModalComponent {
       }
       especieFinal = this.especieEspecifica.trim();
     }
-
-    const reportante = this.esAnonimo 
-      ? 'Anónimo (Reporte Protegido)' 
-      : (this.authService.usuarioActual?.nombre || 'Usuario Registrado');
 
     let prefijo = '[ENCONTRADO]';
     if (this.tipoReporte === 'perdido') prefijo = '[PERDIDO]';
@@ -568,13 +648,14 @@ export class ReporteModalComponent {
               observacion: `Avistamiento/Actualización: ${this.descripcion}`,
               tipo_reporte: this.tipoReporte,
               es_anonimo: this.esAnonimo,
-              imagen: this.imagen_evidencia
+              imagen: this.imagen_evidencia,
+              fecha_avistamiento: this.fechaOcurrencia
             }).subscribe((resUpd: any) => {
               if (resUpd && resUpd.exito) {
                 alert(resUpd.ubicacion_actualizada
                   ? `Se registró el nuevo reporte de ${match.nombre} y se actualizó su ubicación.`
                   : `Se registró el nuevo reporte de ${match.nombre}. La ubicación no cambió.`);
-                this.modalCtrl.dismiss({ reload: true });
+                this.modalCtrl.dismiss({ reload: true, tipoReporte: this.tipoReporte });
               } else {
                 alert('Error al actualizar la ubicación: ' + (resUpd?.mensaje || 'Error desconocido'));
               }
@@ -596,11 +677,15 @@ export class ReporteModalComponent {
           lng: this.lng,
           descripcion: this.descripcion,
           imagen_evidencia: this.imagen_evidencia,
-          nombre_usuario: reportante,
-          usuario_id: this.esAnonimo ? undefined : (this.authService.usuarioActual?.id || undefined),
+          usuario_id: this.esAnonimo ? undefined : usuarioActual?.id,
           es_anonimo: this.esAnonimo,
-          tipo_reporte: this.tipoReporte
-        }).subscribe(() => {
+          tipo_reporte: this.tipoReporte,
+          fecha_avistamiento: this.fechaOcurrencia
+        }).subscribe(res => {
+          if (res?.exito !== true) {
+            alert(res?.mensaje || res?.error || 'No se pudo guardar el reporte en la base de datos. Inténtalo nuevamente.');
+            return;
+          }
           let mensajeExito = '¡Reporte registrado exitosamente!';
           if (this.tipoReporte === 'encontrado') {
             mensajeExito = '¡Animal registrado como encontrado! Ha iniciado el período oficial de 30 días para buscar a su propietario.';
@@ -613,7 +698,7 @@ export class ReporteModalComponent {
           }
 
           alert(mensajeExito);
-          this.modalCtrl.dismiss({ reload: true });
+          this.modalCtrl.dismiss({ reload: true, tipoReporte: this.tipoReporte });
         });
       },
       error: () => alert('No fue posible comprobar si la mascota ya está registrada. Inténtalo nuevamente.')

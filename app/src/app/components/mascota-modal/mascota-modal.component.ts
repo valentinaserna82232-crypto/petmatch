@@ -58,8 +58,8 @@ import { RevisionCasoModalComponent } from '../revision-caso-modal/revision-caso
         
         <!-- Estado Oficial y Tipo de Publicación Badges -->
         <div class="status-badge-row">
-          <span class="status-pill" [ngClass]="badgeClass(mascota.estado)">
-            {{ mascota.estado || 'Disponible para adopción' }}
+          <span class="status-pill" [ngClass]="badgeClass(estadoVisible())">
+            {{ estadoVisible() }}
           </span>
           <span class="case-type-tag" *ngIf="mascota.tipo_caso">
             {{ formatTipoCaso(mascota.tipo_caso) }}
@@ -86,8 +86,8 @@ import { RevisionCasoModalComponent } from '../revision-caso-modal/revision-caso
           <div class="meta-item" *ngIf="mascota.fecha_reporte || mascota.fecha_registro">
             <ion-icon name="calendar-outline"></ion-icon>
             <div>
-              <span class="meta-label">Fecha de publicación</span>
-              <strong class="meta-val">{{ (mascota.fecha_reporte || mascota.fecha_registro) | date:'dd/MM/yyyy, h:mm a' }}</strong>
+              <span class="meta-label">Fecha y hora del reporte</span>
+              <strong class="meta-val">{{ formatearFechaReporte(mascota.fecha_reporte || mascota.fecha_registro) }}</strong>
             </div>
           </div>
         </div>
@@ -705,6 +705,7 @@ export class MascotaModalComponent implements OnInit {
   }
 
   ngOnInit() {
+    this.esFav = this.mascotasService.esFavorita(this.mascota.id, this.authService.usuarioActual?.id);
     this.cargarDetalleCompleto();
   }
 
@@ -713,6 +714,10 @@ export class MascotaModalComponent implements OnInit {
       return this.mascota.imagen;
     }
     return 'assets/shapes.svg';
+  }
+
+  formatearFechaReporte(fecha?: string): string {
+    return fecha ? fecha.replace('T', ' ').slice(0, 19) : 'Reciente';
   }
 
   tieneEspecificaciones(): boolean {
@@ -752,12 +757,19 @@ export class MascotaModalComponent implements OnInit {
       case 'Disponible para adopción': return 'badge-available';
       case 'Pendiente de revisión': return 'badge-review';
       case 'Buscando propietario': return 'badge-searching';
+      case 'Encontrado': return 'badge-searching';
       case 'En proceso de adopción': return 'badge-in-process';
       case 'Adoptado': return 'badge-adopted';
       case 'Reunido con propietario': return 'badge-adopted';
       case 'No disponible': return 'badge-nodisp';
       default: return 'badge-eval';
     }
+  }
+
+  estadoVisible(): string {
+    return this.mascota.tipo_caso === 'encontrado'
+      ? 'Encontrado'
+      : (this.mascota.estado || 'Disponible para adopción');
   }
 
   formatTipoCaso(tipo?: string): string {
@@ -821,7 +833,7 @@ export class MascotaModalComponent implements OnInit {
   }
 
   toggleFav() {
-    this.esFav = !this.esFav;
+    this.esFav = this.mascotasService.alternarFavorito(this.mascota.id, this.authService.usuarioActual?.id);
   }
 
   async abrirRevisionAdministrativa() {

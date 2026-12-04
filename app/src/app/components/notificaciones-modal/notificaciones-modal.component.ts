@@ -35,12 +35,20 @@ import { MascotaModalComponent } from '../mascota-modal/mascota-modal.component'
       <div class="notif-wrapper">
 
         <!-- Lista vacía -->
-        <div *ngIf="notificaciones.length === 0" class="empty-notif">
+        <div *ngIf="!cargando && !errorCarga && notificaciones.length === 0" class="empty-notif">
           <div class="empty-icon-circle">
             <ion-icon name="notifications-outline"></ion-icon>
           </div>
           <h3>No tienes notificaciones</h3>
-          <p>Cuando otros usuarios o la comunidad tengan novedades sobre tus mascotas registradas o reportes, te avisaremos aquí.</p>
+          <p>Cuando haya novedades sobre tus mascotas registradas o reportes, te avisaremos aquí.</p>
+        </div>
+
+        <div *ngIf="cargando" class="empty-notif" role="status">
+          <p>Cargando notificaciones...</p>
+        </div>
+        <div *ngIf="errorCarga" class="notif-error" role="alert">
+          <p>{{ errorCarga }}</p>
+          <button type="button" class="pm-btn-outline btn-sm" (click)="cargarNotificaciones()">Intentar nuevamente</button>
         </div>
 
         <!-- Lista de notificaciones -->
@@ -174,6 +182,15 @@ import { MascotaModalComponent } from '../mascota-modal/mascota-modal.component'
       line-height: 1.5;
       max-width: 380px;
       margin: 0 auto;
+    }
+    .notif-error {
+      margin: 20px 0;
+      padding: 14px 16px;
+      border: 1px solid #fda29b;
+      border-radius: 12px;
+      background: #fff1f0;
+      color: #b42318;
+      text-align: center;
     }
     .notif-list {
       display: flex;
@@ -315,6 +332,8 @@ import { MascotaModalComponent } from '../mascota-modal/mascota-modal.component'
 export class NotificacionesModalComponent implements OnInit {
   notificaciones: Notificacion[] = [];
   noLeidas = 0;
+  cargando = false;
+  errorCarga = '';
 
   constructor(
     private modalCtrl: ModalController,
@@ -331,18 +350,36 @@ export class NotificacionesModalComponent implements OnInit {
   cargarNotificaciones() {
     const user = this.authService.usuarioActual;
     if (user && user.id) {
-      this.mascotasService.obtenerNotificaciones(user.id).subscribe(res => {
-        if (res && res.notificaciones) {
-          this.notificaciones = res.notificaciones;
-          this.noLeidas = res.no_leidas;
+      this.cargando = true;
+      this.errorCarga = '';
+      this.mascotasService.obtenerNotificaciones(user.id).subscribe({
+        next: res => {
+          this.cargando = false;
+          if (res?.exito && Array.isArray(res.notificaciones)) {
+            this.notificaciones = res.notificaciones;
+            this.noLeidas = res.no_leidas;
+          } else {
+            this.errorCarga = res?.mensaje || 'No se pudieron cargar las notificaciones.';
+          }
+        },
+        error: () => {
+          this.cargando = false;
+          this.errorCarga = 'No se pudieron cargar las notificaciones. Inténtalo de nuevo.';
         }
       });
+    } else {
+      this.errorCarga = 'Inicia sesión para consultar tus notificaciones.';
     }
   }
 
   marcarLeida(n: Notificacion) {
     const user = this.authService.usuarioActual;
-    this.mascotasService.marcarNotificacionLeida(n.id, user?.id).subscribe(() => {
+    this.errorCarga = '';
+    this.mascotasService.marcarNotificacionLeida(n.id, user?.id).subscribe(res => {
+      if (res?.exito !== true) {
+        this.errorCarga = res?.mensaje || 'No se pudo actualizar la notificación.';
+        return;
+      }
       n.leida = true;
       this.noLeidas = Math.max(0, this.noLeidas - 1);
     });
@@ -351,7 +388,12 @@ export class NotificacionesModalComponent implements OnInit {
   marcarTodasLeidas() {
     const user = this.authService.usuarioActual;
     if (user && user.id) {
-      this.mascotasService.marcarNotificacionLeida(undefined, user.id).subscribe(() => {
+      this.errorCarga = '';
+      this.mascotasService.marcarNotificacionLeida(undefined, user.id).subscribe(res => {
+        if (res?.exito !== true) {
+          this.errorCarga = res?.mensaje || 'No se pudieron marcar como leídas.';
+          return;
+        }
         this.notificaciones.forEach(n => n.leida = true);
         this.noLeidas = 0;
       });
@@ -360,7 +402,12 @@ export class NotificacionesModalComponent implements OnInit {
 
   eliminar(n: Notificacion) {
     const user = this.authService.usuarioActual;
-    this.mascotasService.eliminarNotificacion(n.id, user?.id).subscribe(() => {
+    this.errorCarga = '';
+    this.mascotasService.eliminarNotificacion(n.id, user?.id).subscribe(res => {
+      if (res?.exito !== true) {
+        this.errorCarga = res?.mensaje || 'No se pudo eliminar la notificación.';
+        return;
+      }
       this.notificaciones = this.notificaciones.filter(item => item.id !== n.id);
       if (!n.leida) {
         this.noLeidas = Math.max(0, this.noLeidas - 1);

@@ -23,6 +23,7 @@ export class SeguimientoPage {
   todasLasSolicitudes: Adopcion[] = [];
   vistaActual: 'mis-adopciones' | 'admin-solicitudes' = 'mis-adopciones';
   cargandoSolicitudes = false;
+  cargandoAdopciones = false;
   errorSolicitudes: string | null = null;
 
   constructor(
@@ -45,9 +46,11 @@ export class SeguimientoPage {
 
   cargarDatos() {
     if (this.authService.usuarioActual) {
+      this.cargandoAdopciones = true;
       this.seguimientoService.obtenerAdopcionesDeUsuario(this.authService.usuarioActual.id).subscribe(data => {
         // Ordenar: primero pendientes, luego aprobadas (seguimiento), luego finalizadas/rechazadas
         this.adopciones = data.sort((a, b) => b.id - a.id);
+        this.cargandoAdopciones = false;
         this.cdr.detectChanges();
       });
 
@@ -56,6 +59,7 @@ export class SeguimientoPage {
       }
     } else {
       this.adopciones = [];
+      this.cargandoAdopciones = false;
       this.todasLasSolicitudes = [];
       this.cargandoSolicitudes = false;
       this.errorSolicitudes = null;
@@ -162,7 +166,8 @@ export class SeguimientoPage {
 
   esSeguimientoDisponible(seguimiento: Seguimiento): boolean {
     if (seguimiento.estado === 'Completado') return false;
-    const hoyStr = new Date().toISOString().split('T')[0];
+    const hoy = new Date();
+    const hoyStr = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
     return hoyStr >= seguimiento.fecha_programada;
   }
 
@@ -194,7 +199,10 @@ export class SeguimientoPage {
       id: Date.now(),
       adopcion_id: adopcion.id,
       tipo: 90,
-      fecha_programada: new Date().toISOString().split('T')[0],
+      fecha_programada: (() => {
+        const hoy = new Date();
+        return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+      })(),
       estado: 'Pendiente'
     };
     
