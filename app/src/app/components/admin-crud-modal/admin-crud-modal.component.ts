@@ -592,7 +592,7 @@ export class AdminCrudModalComponent implements OnInit {
           alert('Error al modificar: ' + res.mensaje);
         } else {
           alert('Mascota modificada con éxito');
-          this.modalCtrl.dismiss({ reload: true });
+          this.modalCtrl.dismiss({ reload: true, tipoCaso: payload.tipo_caso });
         }
       });
     } else {
@@ -629,7 +629,7 @@ export class AdminCrudModalComponent implements OnInit {
                   alert(resUpd.ubicacion_actualizada
                     ? `Se registró el nuevo reporte de ${match.nombre} y se actualizó su ubicación.`
                     : `Se registró el nuevo reporte de ${match.nombre}. La ubicación no cambió.`);
-                  this.modalCtrl.dismiss({ reload: true });
+                  this.modalCtrl.dismiss({ reload: true, tipoCaso: payload.tipo_caso });
                 } else {
                   alert('Error al actualizar la ubicación: ' + (resUpd?.mensaje || 'Error desconocido'));
                 }
@@ -653,7 +653,7 @@ export class AdminCrudModalComponent implements OnInit {
               msg = '¡Caso de presunto maltrato registrado con éxito! Pasa a evaluación administrativa.\n\nRecuerda los canales oficiales de orientación:\n• Línea 123 (Emergencias)\n• Línea 122 GELMA (Fiscalía General)\n• Inspección de Policía de Protección Animal';
             }
             alert(msg);
-            this.modalCtrl.dismiss({ reload: true });
+            this.modalCtrl.dismiss({ reload: true, tipoCaso: payload.tipo_caso });
           });
         },
         error: () => alert('No fue posible comprobar si la mascota ya está registrada. Inténtalo nuevamente.')
@@ -672,28 +672,16 @@ export class AdminCrudModalComponent implements OnInit {
     imagen?: string;
     foto?: string;
   }): Promise<'misma' | 'diferente' | undefined> {
-    const escaparHtml = (value: string | undefined) => (value || 'No especificado').replace(/[&<>"']/g, char => ({
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#39;'
-    }[char] as string));
-    const foto = match.imagen || match.foto || '';
-    const fotoSegura = /^(https?:\/\/|\/|assets\/)/i.test(foto) ? escaparHtml(foto) : '';
     const detalles = [
-      `<strong>${escaparHtml(match.nombre)}</strong>`,
-      `${escaparHtml(match.especie)} · ${escaparHtml(match.raza)}`,
-      `Sexo: ${escaparHtml(match.sexo || match.genero)}`,
-      `Estado: ${escaparHtml(match.estado)}`,
-      `Ubicación: ${escaparHtml(match.ubicacion)}`
-    ].join('<br>');
-    const fotoHtml = fotoSegura
-      ? `<img src="${fotoSegura}" alt="Foto de la posible mascota coincidente" style="display:block;width:100%;max-height:180px;object-fit:cover;border-radius:12px;margin-bottom:12px;">`
-      : '';
+      match.nombre || 'Nombre no especificado',
+      `${match.especie || 'Especie no especificada'} · ${match.raza || 'Raza no especificada'}`,
+      `Sexo: ${match.sexo || match.genero || 'No especificado'}`,
+      `Estado: ${match.estado || 'No especificado'}`,
+      `Ubicación: ${match.ubicacion || 'No especificada'}`
+    ].join('\n');
     const alert = await this.alertCtrl.create({
       header: 'Posible mascota registrada',
-      message: `${fotoHtml}<div style="text-align:left">${detalles}</div><p>Encontramos esta mascota registrada en PetMatch. ¿Es la misma o se trata de otro animal?</p>`,
+      message: `${detalles}\n\nEncontramos esta mascota registrada en PetMatch. ¿Es la misma o se trata de otro animal?`,
       buttons: [
         { text: 'Sí, es la misma mascota', role: 'misma' },
         { text: 'No, es otra mascota. Continuar publicando', role: 'diferente' }

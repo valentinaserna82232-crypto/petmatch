@@ -108,6 +108,7 @@ export interface Avistamiento {
   nombre_usuario?: string;
   estado?: EstadoAnimal | string;
   animal_id?: number;
+  origen?: 'animal' | 'avistamiento';
 }
 
 export interface Estadisticas {
@@ -142,11 +143,78 @@ export class MascotasService {
     const host = window.location.hostname || 'localhost';
     return `${window.location.protocol}//${host}`;
   }
-  private apiMascotasUrl = this.getBaseUrl() + '/petmatch/api/mascotas.php';
-  private apiAvistamientosUrl = this.getBaseUrl() + '/petmatch/api/avistamientos.php';
-  private apiUploadUrl = this.getBaseUrl() + '/petmatch/api/upload.php';
-  private apiEstadisticasUrl = this.getBaseUrl() + '/petmatch/api/estadisticas.php';
-  private apiNotificacionesUrl = this.getBaseUrl() + '/petmatch/api/notificaciones.php';
+  private apiBaseUrl = this.getBaseUrl() + environment.apiBaseUrl;
+  private apiMascotasUrl = this.apiBaseUrl + '/mascotas.php';
+  private apiAvistamientosUrl = this.apiBaseUrl + '/avistamientos.php';
+  private apiUploadUrl = this.apiBaseUrl + '/upload.php';
+  private apiEstadisticasUrl = this.apiBaseUrl + '/estadisticas.php';
+  private apiNotificacionesUrl = this.apiBaseUrl + '/notificaciones.php';
+
+  private normalizarUrlImagen(url: string | undefined): string | undefined {
+    if (!url) return url;
+
+    const apiBaseUrl = this.getBaseUrl();
+    const normalizarRuta = (path: string, suffix: string): string | null => {
+      const uploadMatch = path.match(/^\/(?:petmatch\/)?api\/uploads\/(.+)$/i);
+      if (uploadMatch) {
+        return `${apiBaseUrl}${environment.apiBaseUrl}/uploads/${uploadMatch[1]}${suffix}`;
+      }
+      return null;
+    };
+
+    if (/^https?:\/\//i.test(url)) {
+      try {
+        const parsed = new URL(url);
+        if (parsed.hostname !== window.location.hostname) return url;
+        return normalizarRuta(parsed.pathname, parsed.search + parsed.hash) ?? url;
+      } catch {
+        return url;
+      }
+    }
+
+    const pathEnd = url.search(/[?#]/);
+    const path = pathEnd < 0 ? url : url.slice(0, pathEnd);
+    const suffix = pathEnd < 0 ? '' : url.slice(pathEnd);
+    return normalizarRuta(path, suffix) ?? url;
+  }
+
+  private normalizarMascota(mascota: Mascota): Mascota {
+    return {
+      ...mascota,
+      imagen: this.normalizarUrlImagen(mascota.imagen) ?? '',
+      tipo_caso: this.normalizarTipoCaso(mascota.tipo_caso)
+    };
+  }
+
+  private normalizarTipoCaso(tipoCaso: TipoCaso | undefined): TipoCaso | undefined {
+    switch (String(tipoCaso ?? '').trim().toLowerCase()) {
+      case 'adopcion_directa': return 'adopcion_directa';
+      case 'encontrado': return 'encontrado';
+      case 'perdido': return 'perdido';
+      case 'presunto_abandono': return 'presunto_abandono';
+      case 'maltrato': return 'maltrato';
+      case 'presunto_maltrato': return 'presunto_maltrato';
+      default: return tipoCaso;
+    }
+  }
+
+  private extraerEspeciesRegistradas(mascotas: Mascota[]): string[] {
+    const especies = mascotas
+      .map(mascota => mascota.especie?.trim() || '')
+      .filter(especie => especie && !ESPECIES_PRINCIPALES.some(
+        principal => principal.toLocaleLowerCase() === especie.toLocaleLowerCase()
+      ));
+
+    return Array.from(new Set(especies)).sort((a, b) => a.localeCompare(b, 'es'));
+  }
+
+  private normalizarAvistamiento(avistamiento: Avistamiento): Avistamiento {
+    return {
+      ...avistamiento,
+      imagen_evidencia: this.normalizarUrlImagen(avistamiento.imagen_evidencia),
+      foto: this.normalizarUrlImagen(avistamiento.foto)
+    };
+  }
 
   private mascotasSubject = new BehaviorSubject<Mascota[]>([]);
   public mascotas$: Observable<Mascota[]> = this.mascotasSubject.asObservable();
@@ -225,7 +293,8 @@ export class MascotasService {
     const saved = localStorage.getItem('petmatch_mascotas');
     if (saved) {
       try {
-        return JSON.parse(saved);
+        const mascotas: Mascota[] = JSON.parse(saved);
+        return mascotas.map(mascota => this.normalizarMascota(mascota));
       } catch (e) {
         console.error(e);
       }
@@ -255,10 +324,11 @@ export class MascotasService {
     this.http.get<Mascota[]>(url).pipe(
       tap((data: any) => {
         if (requestVersion === this.mascotasLoadVersion && Array.isArray(data)) {
+          const mascotas = data.map((mascota: Mascota) => this.normalizarMascota(mascota));
           if (consultaCatalogoCompleto) {
-            this.saveLocalMascotas(data);
+            this.saveLocalMascotas(mascotas);
           } else {
-            this.mascotasSubject.next(data);
+            this.mascotasSubject.next(mascotas);
           }
         }
       }),
@@ -293,12 +363,42 @@ export class MascotasService {
     ).subscribe();
   }
 
+  public obtenerEspeciesRegistradas(): Observable<string[]> {
+    const url = `${this.apiMascotasUrl}?especie=Todos&t=${Date.now()}`;
+    return this.http.get<Mascota[]>(url).pipe(
+      map(mascotas => {
+        if (!Array.isArray(mascotas)) {
+          throw new Error('La respuesta del catálogo de mascotas no es válida.');
+        }
+        return this.extraerEspeciesRegistradas(mascotas);
+      }),
+      catchError(error => {
+        console.warn('No se pudo actualizar el catálogo de especies; se usarán las mascotas guardadas localmente.', error);
+        const cached = this.loadLocalMascotas();
+        return of(this.extraerEspeciesRegistradas(cached.length ? cached : this.mascotasSubject.value));
+      })
+    );
+  }
+
   public obtenerMascotaPorId(id: number): Observable<Mascota | null> {
     return this.http.get<Mascota>(`${this.apiMascotasUrl}?id=${id}`).pipe(
+      map(mascota => this.normalizarMascota(mascota)),
       catchError(err => {
         console.warn('Error al obtener mascota por id:', err);
         const local = this.loadLocalMascotas().find(m => m.id === id);
         return of(local || null);
+      })
+    );
+  }
+
+  public obtenerMascotasPorEstado(estado: EstadoAnimal): Observable<Mascota[]> {
+    const url = `${this.apiMascotasUrl}?especie=All&estado=${encodeURIComponent(estado)}&t=${Date.now()}`;
+    return this.http.get<Mascota[]>(url).pipe(
+      map(mascotas => {
+        if (!Array.isArray(mascotas)) {
+          throw new Error('La respuesta de mascotas no es válida.');
+        }
+        return mascotas.map(mascota => this.normalizarMascota(mascota));
       })
     );
   }
@@ -331,7 +431,10 @@ export class MascotasService {
     formData.append('imagen', file, file.name);
     return this.http.post<{ exito: boolean; url: string; mensaje?: string }>(this.apiUploadUrl, formData).pipe(
       map(res => res?.exito && res.url
-        ? { ...res, url: new URL(res.url, this.apiUploadUrl).toString() }
+        ? {
+            ...res,
+            url: new URL(this.normalizarUrlImagen(res.url) || res.url, this.apiUploadUrl).toString()
+          }
         : res
       ),
       catchError(err => {
@@ -353,6 +456,8 @@ export class MascotasService {
       }),
       catchError(err => {
         console.error('No se pudo guardar la mascota en la base de datos:', err);
+        this.cargarMascotas();
+        this.cargarEstadisticas().subscribe();
         return of({
           exito: false,
           mensaje: err.error?.mensaje || 'No se pudo guardar la mascota en la base de datos.'
@@ -401,10 +506,11 @@ export class MascotasService {
 
   public obtenerNotificaciones(usuarioId: number): Observable<{ exito: boolean; notificaciones: Notificacion[]; no_leidas: number; mensaje?: string }> {
     if (!Number.isInteger(usuarioId) || usuarioId <= 0) {
+      this.limpiarNotificaciones();
       return of({
         exito: false,
-        notificaciones: this.notificacionesSubject.value,
-        no_leidas: this.conteoNoLeidasSubject.value,
+        notificaciones: [],
+        no_leidas: 0,
         mensaje: 'Inicia sesión para consultar tus notificaciones.'
       });
     }
@@ -425,6 +531,11 @@ export class MascotasService {
         });
       })
     );
+  }
+
+  public limpiarNotificaciones(): void {
+    this.notificacionesSubject.next([]);
+    this.conteoNoLeidasSubject.next(0);
   }
 
   public marcarNotificacionLeida(id?: number, usuarioId?: number): Observable<any> {
@@ -534,6 +645,12 @@ export class MascotasService {
       tap(res => {
         if (res?.exito !== true) return;
         this.saveLocalMascotas(this.mascotasSubject.value.filter(mascota => mascota.id !== id));
+        const avistamientos = this.avistamientosSubject.value.filter(
+          reporte => Number(reporte.animal_id) !== id
+        );
+        this.avistamientosSubject.next(avistamientos);
+        localStorage.setItem('petmatch_avistamientos', JSON.stringify(avistamientos));
+        this.cargarAvistamientos();
         this.cargarEstadisticas().subscribe();
       }),
       catchError(err => {
@@ -550,34 +667,32 @@ export class MascotasService {
 
   // --- REPORTES / AVISTAMIENTOS ---
   public cargarAvistamientos() {
-    this.http.get<Avistamiento[]>(this.apiAvistamientosUrl).pipe(
-      tap((data: any) => {
-        if (Array.isArray(data)) {
-          this.avistamientosSubject.next(data);
-          localStorage.setItem('petmatch_avistamientos', JSON.stringify(data));
+    this.obtenerAvistamientos().subscribe();
+  }
+
+  public consultarAvistamientos(): Observable<Avistamiento[]> {
+    const ts = new Date().getTime();
+    return this.http.get<Avistamiento[]>(`${this.apiAvistamientosUrl}?t=${ts}`).pipe(
+      map(data => {
+        if (!Array.isArray(data)) {
+          throw new Error('La respuesta de reportes no es válida.');
         }
+        return data.map(avistamiento => this.normalizarAvistamiento(avistamiento));
       }),
-      catchError(() => {
-        const saved = localStorage.getItem('petmatch_avistamientos');
-        const list = saved ? JSON.parse(saved) : [];
-        this.avistamientosSubject.next(list);
-        return of(list);
+      tap(avistamientos => {
+        this.avistamientosSubject.next(avistamientos);
+        localStorage.setItem('petmatch_avistamientos', JSON.stringify(avistamientos));
       })
-    ).subscribe();
+    );
   }
 
   public obtenerAvistamientos(): Observable<Avistamiento[]> {
-    const ts = new Date().getTime();
-    return this.http.get<Avistamiento[]>(`${this.apiAvistamientosUrl}?t=${ts}`).pipe(
-      tap((data: any) => {
-        if (Array.isArray(data)) {
-          this.avistamientosSubject.next(data);
-          localStorage.setItem('petmatch_avistamientos', JSON.stringify(data));
-        }
-      }),
+    return this.consultarAvistamientos().pipe(
       catchError(() => {
         const saved = localStorage.getItem('petmatch_avistamientos');
-        const list = saved ? JSON.parse(saved) : [];
+        const list: Avistamiento[] = saved
+          ? JSON.parse(saved).map((avistamiento: Avistamiento) => this.normalizarAvistamiento(avistamiento))
+          : [];
         this.avistamientosSubject.next(list);
         return of(list);
       })
@@ -602,23 +717,21 @@ export class MascotasService {
     );
   }
 
-  public eliminarAvistamiento(id: number): Observable<any> {
-    return this.http.request<any>('delete', this.apiAvistamientosUrl, { body: { id } }).pipe(
-      tap(() => {
+  public eliminarAvistamiento(id: number, origen?: 'animal' | 'avistamiento'): Observable<any> {
+    return this.http.request<any>('delete', this.apiAvistamientosUrl, { body: { id, origen } }).pipe(
+      tap(res => {
+        if (res?.exito !== true) return;
         this.cargarAvistamientos();
         this.cargarMascotas();
         this.cargarEstadisticas().subscribe();
       }),
       catchError(err => {
-        console.warn('API offline. Eliminando avistamiento localmente.', err);
-        const saved = localStorage.getItem('petmatch_avistamientos');
-        if (saved) {
-          const list: Avistamiento[] = JSON.parse(saved);
-          const filtered = list.filter(r => r.id !== id);
-          localStorage.setItem('petmatch_avistamientos', JSON.stringify(filtered));
-          this.avistamientosSubject.next(filtered);
-        }
-        return of({ exito: true, mensaje: 'Reporte eliminado' });
+        const mensaje = typeof err.error?.mensaje === 'string'
+          ? err.error.mensaje
+          : err.status === 0
+            ? 'No se pudo conectar con el servidor. Verifica la conexión e inténtalo de nuevo.'
+            : 'No se pudo eliminar el reporte. Inténtalo de nuevo.';
+        return of({ exito: false, mensaje });
       })
     );
   }

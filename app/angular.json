@@ -18,6 +18,7 @@
         "build": {
           "builder": "@angular/build:application",
           "options": {
+            "baseHref": "/",
             "outputPath": {
               "base": "www",
               "browser": ""
@@ -44,6 +45,12 @@
           },
           "configurations": {
             "production": {
+              "baseHref": "/petmatch/",
+              "optimization": {
+                "fonts": {
+                  "inline": false
+                }
+              },
               "budgets": [
                 {
                   "type": "initial",

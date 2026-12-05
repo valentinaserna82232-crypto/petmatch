@@ -1,6 +1,7 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ModalController, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent } from '@ionic/angular';
+import { Subscription } from 'rxjs';
 import { addIcons } from 'ionicons';
 import { closeOutline, notificationsOutline, locationOutline, timeOutline, checkmarkDoneOutline, pawOutline, shieldCheckmarkOutline, trashOutline } from 'ionicons/icons';
 import { MascotasService, Notificacion } from '../../services/mascotas.service';
@@ -57,8 +58,8 @@ import { MascotaModalComponent } from '../mascota-modal/mascota-modal.component'
             
             <div class="notif-header">
               <div class="notif-type-pill">
-                <ion-icon name="location-outline"></ion-icon>
-                <span>{{ n.titulo || 'Actualización de Ubicación' }}</span>
+                <ion-icon [name]="n.tipo === 'ubicacion_actualizada' ? 'location-outline' : 'notifications-outline'"></ion-icon>
+                <span>{{ n.titulo || 'Novedad sobre tu mascota' }}</span>
               </div>
               <span class="notif-time">{{ n.fecha_hora | date:'dd/MM/yyyy, h:mm a' }}</span>
             </div>
@@ -329,11 +330,12 @@ import { MascotaModalComponent } from '../mascota-modal/mascota-modal.component'
     }
   `]
 })
-export class NotificacionesModalComponent implements OnInit {
+export class NotificacionesModalComponent implements OnInit, OnDestroy {
   notificaciones: Notificacion[] = [];
   noLeidas = 0;
   cargando = false;
   errorCarga = '';
+  private readonly subscriptions = new Subscription();
 
   constructor(
     private modalCtrl: ModalController,
@@ -344,7 +346,17 @@ export class NotificacionesModalComponent implements OnInit {
   }
 
   ngOnInit() {
+    this.subscriptions.add(this.mascotasService.notificaciones$.subscribe(notificaciones => {
+      this.notificaciones = notificaciones;
+    }));
+    this.subscriptions.add(this.mascotasService.conteoNoLeidas$.subscribe(noLeidas => {
+      this.noLeidas = noLeidas;
+    }));
     this.cargarNotificaciones();
+  }
+
+  ngOnDestroy() {
+    this.subscriptions.unsubscribe();
   }
 
   cargarNotificaciones() {
@@ -368,6 +380,7 @@ export class NotificacionesModalComponent implements OnInit {
         }
       });
     } else {
+      this.mascotasService.limpiarNotificaciones();
       this.errorCarga = 'Inicia sesión para consultar tus notificaciones.';
     }
   }

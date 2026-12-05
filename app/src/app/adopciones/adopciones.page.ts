@@ -1,7 +1,7 @@
 import { Component, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ModalController, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent } from '@ionic/angular';
+import { ModalController, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent, IonSpinner } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { addCircleOutline, alertCircleOutline, locationOutline, trashOutline, refreshOutline } from 'ionicons/icons';
 import { MascotasService, Avistamiento, Mascota } from '../services/mascotas.service';
@@ -14,10 +14,12 @@ import { MascotaModalComponent } from '../components/mascota-modal/mascota-modal
   templateUrl: 'adopciones.page.html',
   styleUrls: ['adopciones.page.scss'],
   standalone: true,
-  imports: [CommonModule, FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent]
+  imports: [CommonModule, FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent, IonSpinner]
 })
 export class AdopcionesPage {
   reportes: Avistamiento[] = [];
+  cargandoReportes = false;
+  errorReportes: string | null = null;
 
   constructor(
     private mascotasService: MascotasService,
@@ -32,14 +34,25 @@ export class AdopcionesPage {
     this.cargarReportes();
   }
 
-  trackByReporteId(index: number, reporte: Avistamiento): number {
-    return reporte.id ?? index;
+  trackByReporteId(index: number, reporte: Avistamiento): string {
+    return `${reporte.origen || 'avistamiento'}-${reporte.id ?? index}`;
   }
 
   cargarReportes() {
-    this.mascotasService.obtenerAvistamientos().subscribe(data => {
-      this.reportes = data;
-      this.cdr.detectChanges();
+    this.cargandoReportes = true;
+    this.errorReportes = null;
+    this.mascotasService.consultarAvistamientos().subscribe({
+      next: data => {
+        this.reportes = data;
+        this.cargandoReportes = false;
+        this.cdr.detectChanges();
+      },
+      error: error => {
+        console.error('No se pudieron cargar los informes de avistamientos:', error);
+        this.errorReportes = 'No se pudieron cargar los informes. Revisa la conexión e inténtalo de nuevo.';
+        this.cargandoReportes = false;
+        this.cdr.detectChanges();
+      }
     });
   }
 
@@ -101,10 +114,15 @@ export class AdopcionesPage {
     await modal.present();
   }
 
-  eliminarReporte(id?: number) {
-    if (!id) return;
+  eliminarReporte(reporte: Avistamiento) {
+    if (!reporte.id) return;
     if (confirm('¿Eliminar este reporte de avistamiento de la base de datos?')) {
-      this.mascotasService.eliminarAvistamiento(id).subscribe(() => {
+      this.mascotasService.eliminarAvistamiento(reporte.id, reporte.origen).subscribe(res => {
+        if (res?.exito !== true) {
+          alert('No se pudo eliminar el reporte: ' + (res?.mensaje || 'El servidor no confirmó la eliminación.'));
+          return;
+        }
+
         this.cargarReportes();
         this.mascotasService.cargarEstadisticas().subscribe();
         alert('Reporte eliminado de la base de datos.');

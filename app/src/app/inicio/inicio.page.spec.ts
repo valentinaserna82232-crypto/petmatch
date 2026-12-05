@@ -38,4 +38,20 @@ describe('InicioPage unavailable section', () => {
 
     expect(component.mascotasFiltradas.map(mascota => mascota.id)).toEqual([1]);
   });
+
+  it('shows all lost ducks and keeps reunited pets in their own report filter', () => {
+    component.mascotas = [
+      { id: 69, nombre: 'Pato perdido en la represa', especie: 'Pato', descripcion: '', ubicacion: '', imagen: '', tipo_caso: 'perdido', estado: 'Perdido' },
+      { id: 71, nombre: 'Pato perdido', especie: 'Ave', descripcion: '', ubicacion: '', imagen: '', tipo_caso: 'perdido', estado: 'Perdido' },
+      { id: 72, nombre: 'Luna', especie: 'Gato', descripcion: '', ubicacion: '', imagen: '', tipo_caso: 'perdido', estado: 'Reunido con propietario' }
+    ];
+    component.seccionPrincipal = 'reportes';
+    component.subSeccionReportes = 'perdido';
+
+    expect(component.mascotasFiltradas.map(mascota => mascota.id)).toEqual([69, 71]);
+
+    component.mascotasReunidas = [component.mascotas[2]];
+    component.subSeccionReportes = 'reunido';
+    expect(component.mascotasFiltradas.map(mascota => mascota.id)).toEqual([72]);
+  });
 });

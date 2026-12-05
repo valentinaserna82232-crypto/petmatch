@@ -139,7 +139,12 @@ import { MascotaModalComponent } from '../mascota-modal/mascota-modal.component'
           </div>
 
           <div class="users-list">
-            <div *ngIf="usuarios.length === 0 && !cargando" class="empty-users-box">
+            <div *ngIf="errorUsuarios && !cargando" class="empty-users-box" role="alert">
+              <p>{{ errorUsuarios }}</p>
+              <button class="pm-btn-primary small-btn" (click)="consultarTodo()">Intentar nuevamente</button>
+            </div>
+
+            <div *ngIf="usuarios.length === 0 && !cargando && !errorUsuarios" class="empty-users-box">
               <p>No se encontraron usuarios registrados en la base de datos.</p>
               <button class="pm-btn-primary small-btn" (click)="consultarTodo()">Consultar Nuevamente</button>
             </div>
@@ -633,6 +638,7 @@ export class AdminUsersModalComponent implements OnInit {
   respaldoUsuario: any = null;
   pestanaActiva: 'usuarios' | 'informes' = 'usuarios';
   cargando = false;
+  errorUsuarios: string | null = null;
 
   get totalInformes(): number {
     return this.estadisticas?.total_reportes ?? this.reportes.length;
@@ -756,21 +762,34 @@ export class AdminUsersModalComponent implements OnInit {
   }
 
   cargarUsuarios() {
-    this.authService.obtenerUsuarios().subscribe(data => {
-      this.cargando = false;
-      if (Array.isArray(data)) {
-        this.usuarios = data.map(u => ({
-          ...u,
-          id: Number(u.id)
-        })).sort((a, b) => {
-          const reqA = a.solicita_admin == 1 ? 1 : 0;
-          const reqB = b.solicita_admin == 1 ? 1 : 0;
-          return reqB - reqA;
-        });
-      } else {
+    this.errorUsuarios = null;
+    this.authService.obtenerUsuarios().subscribe({
+      next: data => {
+        this.cargando = false;
+        if (Array.isArray(data)) {
+          this.usuarios = data.map(u => ({
+            ...u,
+            id: Number(u.id)
+          })).sort((a, b) => {
+            const reqA = a.solicita_admin == 1 ? 1 : 0;
+            const reqB = b.solicita_admin == 1 ? 1 : 0;
+            return reqB - reqA;
+          });
+        } else {
+          this.usuarios = [];
+        }
+        this.cdr.detectChanges();
+      },
+      error: err => {
+        this.cargando = false;
         this.usuarios = [];
+        this.errorUsuarios = err.status === 401
+          ? 'Tu sesión ya no está activa. Inicia sesión nuevamente para consultar los usuarios.'
+          : err.status === 403
+            ? 'Tu cuenta no tiene permisos de administrador para consultar los usuarios.'
+            : 'No se pudieron consultar los usuarios. Verifica la conexión e inténtalo de nuevo.';
+        this.cdr.detectChanges();
       }
-      this.cdr.detectChanges();
     });
   }
 
@@ -818,18 +837,35 @@ export class AdminUsersModalComponent implements OnInit {
 
   guardarEdicion(u: Usuario) {
     this.authService.modificarUsuario(u).subscribe(res => {
-      alert(res.mensaje || 'Usuario actualizado');
+      if (res?.exito !== true) {
+        this.cancelarEdicion();
+        alert('No se pudo modificar el usuario: ' + (res?.mensaje || 'El servidor no confirmó el cambio.'));
+        return;
+      }
+
+      this.usuarios = this.usuarios.map(usuario => usuario.id === u.id ? { ...u } : usuario);
+      if (this.authService.usuarioActual?.id === u.id) {
+        this.authService.actualizarUsuarioActual(u);
+      }
       this.usuarioEditando = null;
       this.respaldoUsuario = null;
-      this.consultarTodo();
+      this.cdr.detectChanges();
+      alert(res.mensaje || 'Usuario modificado correctamente.');
     });
   }
 
   eliminar(u: Usuario) {
     if (confirm(`¿Eliminar permanentemente al usuario ${u.nombre}? Esta acción no se puede deshacer.`)) {
       this.authService.eliminarUsuario(u.id).subscribe(res => {
-        alert(res.mensaje || 'Usuario eliminado');
-        this.consultarTodo();
+        if (res?.exito !== true) {
+          alert('No se pudo eliminar el usuario: ' + (res?.mensaje || 'El servidor no confirmó la eliminación.'));
+          return;
+        }
+
+        this.usuarios = this.usuarios.filter(usuario => usuario.id !== u.id);
+        this.cdr.detectChanges();
+        this.cargarEstadisticas();
+        alert(res.mensaje || 'Usuario eliminado correctamente.');
       });
     }
   }
@@ -837,9 +873,16 @@ export class AdminUsersModalComponent implements OnInit {
   eliminarReporte(id?: number) {
     if (!id) return;
     if (confirm('¿Eliminar este reporte de la base de datos?')) {
-      this.mascotasService.eliminarAvistamiento(id).subscribe(() => {
-        alert('Reporte eliminado con éxito');
-        this.consultarTodo();
+      this.mascotasService.eliminarAvistamiento(id).subscribe(res => {
+        if (res?.exito !== true) {
+          alert('No se pudo eliminar el reporte: ' + (res?.mensaje || 'El servidor no confirmó la eliminación.'));
+          return;
+        }
+
+        this.reportes = this.reportes.filter(reporte => reporte.id !== id);
+        this.cdr.detectChanges();
+        this.cargarEstadisticas();
+        alert('Reporte eliminado con éxito.');
       });
     }
   }

@@ -211,10 +211,35 @@
           (click)="setSubSeccionReportes('maltrato')">
           🚨 Maltrato
         </button>
+        <button class="pm-btn-outline" [class.active-sub]="subSeccionReportes === 'reunido'" type="button"
+          (click)="setSubSeccionReportes('reunido')">
+          ✅ Reunidos con propietario
+        </button>
       </div>
     </div>
 
-    <div *ngIf="cargandoMascotas && mascotasFiltradas.length === 0" class="pets-loading" role="status">
+    <div *ngIf="seccionPrincipal === 'reportes' && subSeccionReportes === 'reunido' && cargandoReunidos"
+      class="pets-loading" role="status" aria-live="polite">
+      <ion-spinner name="crescent"></ion-spinner>
+      <span>Cargando casos reunidos...</span>
+    </div>
+    <div *ngIf="seccionPrincipal === 'reportes' && subSeccionReportes === 'reunido' && errorReunidos"
+      class="pets-empty" role="alert">
+      <p>{{ errorReunidos }}</p>
+      <button class="pm-btn-outline" type="button" (click)="cargarMascotasReunidas()">Reintentar</button>
+    </div>
+    <div *ngIf="seccionPrincipal === 'reportes' && !cargandoMascotas
+      && !(subSeccionReportes === 'reunido' && cargandoReunidos)
+      && !(subSeccionReportes === 'reunido' && errorReunidos)
+      && mascotasFiltradas.length === 0" class="pets-empty">
+      <p>{{ subSeccionReportes === 'reunido'
+        ? 'No hay casos reunidos con su propietario.'
+        : 'No hay reportes en esta categoría.' }}</p>
+    </div>
+
+    <div *ngIf="cargandoMascotas && mascotasFiltradas.length === 0
+      && !(seccionPrincipal === 'reportes' && subSeccionReportes === 'reunido' && cargandoReunidos)"
+      class="pets-loading" role="status">
       <ion-spinner name="crescent"></ion-spinner>
       <span>Cargando mascotas...</span>
     </div>

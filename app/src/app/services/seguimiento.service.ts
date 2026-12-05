@@ -4,6 +4,7 @@ import { BehaviorSubject, Observable, of } from 'rxjs';
 import { catchError, tap } from 'rxjs/operators';
 import { Mascota } from './mascotas.service';
 import { Usuario } from './auth.service';
+import { environment } from '../../environments/environment';
 
 export interface Seguimiento {
   id: number;
@@ -80,7 +81,7 @@ export class SeguimientoService {
     const host = window.location.hostname || 'localhost';
     return `${window.location.protocol}//${host}`;
   }
-  private apiAdopcionesUrl = this.getBaseUrl() + '/petmatch/api/adopciones.php';
+  private apiAdopcionesUrl = this.getBaseUrl() + environment.apiBaseUrl + '/adopciones.php';
 
   private adopcionesSubject = new BehaviorSubject<Adopcion[]>([]);
   public adopciones$ = this.adopcionesSubject.asObservable();

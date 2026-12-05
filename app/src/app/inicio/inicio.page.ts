@@ -35,7 +35,7 @@ import {
   notificationsOutline
 } from 'ionicons/icons';
 
-import { MascotasService, Mascota, ESPECIES_PRINCIPALES, Estadisticas } from '../services/mascotas.service';
+import { MascotasService, Mascota, ESPECIES_PRINCIPALES, Estadisticas, TipoCaso } from '../services/mascotas.service';
 import { AuthService, Usuario } from '../services/auth.service';
 import { SeguimientoService } from '../services/seguimiento.service';
 import { MascotaModalComponent } from '../components/mascota-modal/mascota-modal.component';
@@ -66,10 +66,16 @@ export class InicioPage implements OnInit, OnDestroy {
   mascotas: Mascota[] = [];
   mascotaDestacada: Mascota | null = null;
   private intervaloDestacada: ReturnType<typeof setInterval> | null = null;
+  private intervaloRevisionPlazos: ReturnType<typeof setInterval> | null = null;
+  private intervaloNotificaciones: ReturnType<typeof setInterval> | null = null;
   
   // NAVEGACIÓN PRINCIPAL: Separación conceptual de módulos
   seccionPrincipal: 'adopciones' | 'reportes' | 'no_disponibles' = 'adopciones';
-  subSeccionReportes: string = 'perdido';
+  subSeccionReportes: 'perdido' | 'encontrado' | 'presunto_abandono' | 'maltrato' | 'reunido' = 'perdido';
+  mascotasReunidas: Mascota[] = [];
+  cargandoReunidos = false;
+  errorReunidos: string | null = null;
+  private reunidosRequestVersion = 0;
 
   categoriaSeleccionada = 'All';
   otraEspecieSeleccionada = '';
@@ -183,7 +189,9 @@ export class InicioPage implements OnInit, OnDestroy {
   }
 
   get mascotasFiltradas() {
-    let list = this.mascotas;
+    let list = this.seccionPrincipal === 'reportes' && this.subSeccionReportes === 'reunido'
+      ? this.mascotasReunidas
+      : this.mascotas;
 
     // Filtro por categoría de especie
     if (this.categoriaSeleccionada && this.categoriaSeleccionada !== 'All') {
@@ -217,12 +225,17 @@ export class InicioPage implements OnInit, OnDestroy {
     } else if (this.seccionPrincipal === 'no_disponibles') {
       return list.filter(m => m.estado === 'No disponible');
     } else {
+      if (this.subSeccionReportes === 'reunido') {
+        return list.filter(m => m.estado === 'Reunido con propietario');
+      }
+
       // Reportes: Filtrar según la pestaña activa (perdido, encontrado, presunto_abandono, maltrato)
       // y EXCLUIR a los que ya pasaron a adopción para que no queden duplicados.
       return list.filter(m => 
         (m.tipo_caso === this.subSeccionReportes ||
         (this.subSeccionReportes === 'maltrato' && (m.tipo_caso === 'presunto_maltrato' || m.tipo_caso === 'maltrato')))
-        && (m.estado !== 'Disponible para adopción' && m.estado !== 'En proceso de adopción')
+        && (m.estado !== 'Disponible para adopción' && m.estado !== 'En proceso de adopción'
+          && m.estado !== 'Adoptado' && m.estado !== 'Reunido con propietario')
       );
     }
   }
@@ -273,6 +286,8 @@ export class InicioPage implements OnInit, OnDestroy {
       this.usuarioActual = user;
       if (user && user.id) {
         this.mascotasService.obtenerNotificaciones(user.id).subscribe();
+      } else {
+        this.mascotasService.limpiarNotificaciones();
       }
       this.cdr.detectChanges();
     });
@@ -302,12 +317,28 @@ export class InicioPage implements OnInit, OnDestroy {
       this.cdr.detectChanges();
     });
 
+    this.intervaloRevisionPlazos = setInterval(() => {
+      this.consultarDatosYEstadisticas();
+    }, 15 * 60 * 1000);
+    this.intervaloNotificaciones = setInterval(() => {
+      if (this.usuarioActual?.id) {
+        this.mascotasService.obtenerNotificaciones(this.usuarioActual.id).subscribe();
+      }
+    }, 60 * 1000);
   }
 
   ngOnDestroy() {
     if (this.intervaloDestacada) {
       clearInterval(this.intervaloDestacada);
       this.intervaloDestacada = null;
+    }
+    if (this.intervaloRevisionPlazos) {
+      clearInterval(this.intervaloRevisionPlazos);
+      this.intervaloRevisionPlazos = null;
+    }
+    if (this.intervaloNotificaciones) {
+      clearInterval(this.intervaloNotificaciones);
+      this.intervaloNotificaciones = null;
     }
   }
 
@@ -382,9 +413,36 @@ export class InicioPage implements OnInit, OnDestroy {
     this.cdr.detectChanges();
   }
 
-  setSubSeccionReportes(sub: string) {
+  setSubSeccionReportes(sub: 'perdido' | 'encontrado' | 'presunto_abandono' | 'maltrato' | 'reunido') {
     this.subSeccionReportes = sub;
+    this.errorReunidos = null;
+    if (sub === 'reunido') {
+      this.cargarMascotasReunidas();
+    }
     this.cdr.detectChanges();
+  }
+
+  cargarMascotasReunidas() {
+    const requestVersion = ++this.reunidosRequestVersion;
+    this.cargandoReunidos = true;
+    this.errorReunidos = null;
+    this.mascotasReunidas = [];
+
+    this.mascotasService.obtenerMascotasPorEstado('Reunido con propietario').subscribe({
+      next: mascotas => {
+        if (requestVersion !== this.reunidosRequestVersion) return;
+        this.mascotasReunidas = mascotas;
+        this.cargandoReunidos = false;
+        this.cdr.detectChanges();
+      },
+      error: error => {
+        if (requestVersion !== this.reunidosRequestVersion) return;
+        console.error('No se pudieron cargar los casos reunidos con su propietario:', error);
+        this.errorReunidos = 'No se pudieron cargar los casos reunidos. Intenta consultar de nuevo.';
+        this.cargandoReunidos = false;
+        this.cdr.detectChanges();
+      }
+    });
   }
 
   seleccionarCategoria(catId: string) {
@@ -415,6 +473,7 @@ export class InicioPage implements OnInit, OnDestroy {
       case 'Encontrado': return 'badge-searching';
       case 'En proceso de adopción': return 'badge-in-process';
       case 'Adoptado': return 'badge-adopted';
+      case 'Reunido con propietario': return 'badge-adopted';
       case 'No disponible': return 'badge-nodisp';
       default: return 'badge-eval';
     }
@@ -471,6 +530,23 @@ export class InicioPage implements OnInit, OnDestroy {
     const modal = await this.modalCtrl.create({
       component: AdminCrudModalComponent,
       cssClass: 'modal-registrar-mascota'
+    });
+    modal.onDidDismiss().then(({ data }) => {
+      if (!data?.reload) return;
+
+      const tipoCaso = data.tipoCaso as TipoCaso | undefined;
+      this.categoriaSeleccionada = 'All';
+      this.otraEspecieSeleccionada = '';
+      this.otrosAbierto = false;
+      this.busqueda = '';
+      if (tipoCaso === 'adopcion_directa') {
+        this.seccionPrincipal = 'adopciones';
+      } else if (tipoCaso) {
+        this.seccionPrincipal = 'reportes';
+        this.subSeccionReportes = tipoCaso === 'presunto_maltrato' ? 'maltrato' : tipoCaso;
+      }
+      this.consultarDatosYEstadisticas();
+      this.cdr.detectChanges();
     });
     await modal.present();
   }

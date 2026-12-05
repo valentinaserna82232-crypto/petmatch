@@ -71,6 +71,16 @@
   padding-bottom: var(--space-6);
 }
 
+.reportes-loading {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  color: var(--color-text-muted);
+  font-weight: 700;
+}
+
 .reporte-card {
   background: var(--color-surface);
   border-radius: var(--radius-lg);

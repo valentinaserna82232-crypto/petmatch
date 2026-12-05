@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, map, timeout } from 'rxjs';
+import { environment } from '../../environments/environment';
 
 export type CategoriaAyuda =
   | 'fundacion'
@@ -49,7 +50,7 @@ export const CATEGORIAS_AYUDA: Array<{ id: CategoriaAyuda; nombre: string; color
 
 @Injectable({ providedIn: 'root' })
 export class RedAyudaService {
-  private readonly apiUrl = `${window.location.protocol}//${window.location.hostname || 'localhost'}/petmatch/api/red_ayuda.php`;
+  private readonly apiUrl = `${window.location.protocol}//${window.location.hostname || 'localhost'}${environment.apiBaseUrl}/red_ayuda.php`;
 
   constructor(private http: HttpClient) {}
 

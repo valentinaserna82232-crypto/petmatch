@@ -1,8 +1,9 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ModalController } from '@ionic/angular';
-import { BehaviorSubject, Observable, of, TimeoutError } from 'rxjs';
+import { BehaviorSubject, Observable, of, throwError, TimeoutError } from 'rxjs';
 import { catchError, tap, timeout } from 'rxjs/operators';
+import { environment } from '../../environments/environment';
 
 export interface Usuario {
   id: number;
@@ -24,7 +25,7 @@ export class AuthService {
     const host = window.location.hostname || 'localhost';
     return `${window.location.protocol}//${host}`;
   }
-  private apiUrl = this.getBaseUrl() + '/petmatch/api/auth.php';
+  private apiUrl = this.getBaseUrl() + environment.apiBaseUrl + '/auth.php';
 
   private usuarioSubject = new BehaviorSubject<Usuario | null>(this.getStoredUser());
   public usuario$: Observable<Usuario | null> = this.usuarioSubject.asObservable();
@@ -160,7 +161,7 @@ export class AuthService {
 
   public obtenerUsuarios(): Observable<Usuario[]> {
     return this.http.post<Usuario[]>(this.apiUrl, { action: 'list_users' }, { withCredentials: true }).pipe(
-      catchError(() => of([]))
+      catchError(err => throwError(() => err))
     );
   }
 
@@ -172,18 +173,24 @@ export class AuthService {
 
   public eliminarUsuario(userId: number): Observable<any> {
     return this.http.post<any>(this.apiUrl, { action: 'delete_user', user_id: userId }, { withCredentials: true }).pipe(
-      catchError(() => {
-        return of({ exito: false, mensaje: 'Error al eliminar el usuario' });
-      })
+      catchError(err => of({
+        exito: false,
+        mensaje: err.error?.mensaje || (err.status === 0
+          ? 'No se pudo conectar con el servidor. Verifica la conexión e inténtalo de nuevo.'
+          : 'No se pudo eliminar el usuario.')
+      }))
     );
   }
 
   public modificarUsuario(usuario: Usuario): Observable<any> {
     const { id, nombre, apellido, correo, telefono, ciudad } = usuario;
     return this.http.post<any>(this.apiUrl, { action: 'update_user', user_id: id, nombre, apellido, correo, telefono, ciudad }, { withCredentials: true }).pipe(
-      catchError(() => {
-        return of({ exito: false, mensaje: 'Error al modificar el usuario' });
-      })
+      catchError(err => of({
+        exito: false,
+        mensaje: err.error?.mensaje || (err.status === 0
+          ? 'No se pudo conectar con el servidor. Verifica la conexión e inténtalo de nuevo.'
+          : 'No se pudo modificar el usuario.')
+      }))
     );
   }
 

@@ -101,6 +101,7 @@ import { AuthService } from '../../services/auth.service';
             <option value="Gato">Gato</option>
             <option value="Ave">Ave</option>
             <option value="Pez">Pez</option>
+            <option *ngFor="let especieRegistrada of especiesRegistradas" [value]="especieRegistrada">{{ especieRegistrada }}</option>
             <option value="Otro">Otro (Especificar)</option>
           </select>
         </div>
@@ -452,6 +453,7 @@ export class ReporteModalComponent {
   tipoReporte: 'encontrado' | 'perdido' | 'presunto_abandono' | 'maltrato' = 'encontrado';
   nombre_animal = '';
   especie = 'Perro';
+  especiesRegistradas = ['Caballo', 'Iguana'];
   esOtroEspecie = false;
   especieEspecifica = '';
   ubicacion = '';
@@ -479,6 +481,18 @@ export class ReporteModalComponent {
     this.fechaOcurrencia = this.fechaLocal(new Date());
     this.fechaMaxima = this.fechaOcurrencia;
     this.esAnonimo = !this.authService.usuarioActual;
+    this.mascotasService.obtenerEspeciesRegistradas().subscribe({
+      next: especies => {
+        const opciones = new Map<string, string>();
+        [...this.especiesRegistradas, ...especies].forEach(especie => {
+          const nombre = especie.trim();
+          const clave = nombre.toLocaleLowerCase();
+          if (!opciones.has(clave)) opciones.set(clave, nombre);
+        });
+        this.especiesRegistradas = Array.from(opciones.values()).sort((a, b) => a.localeCompare(b, 'es'));
+        this.cdr.detectChanges();
+      }
+    });
   }
 
   private fechaLocal(fecha: Date): string {
@@ -716,28 +730,16 @@ export class ReporteModalComponent {
     imagen?: string;
     foto?: string;
   }): Promise<'misma' | 'diferente' | undefined> {
-    const escaparHtml = (value: string | undefined) => (value || 'No especificado').replace(/[&<>"']/g, char => ({
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#39;'
-    }[char] as string));
-    const foto = match.imagen || match.foto || '';
-    const fotoSegura = /^(https?:\/\/|\/|assets\/)/i.test(foto) ? escaparHtml(foto) : '';
     const detalles = [
-      `<strong>${escaparHtml(match.nombre)}</strong>`,
-      `${escaparHtml(match.especie)} · ${escaparHtml(match.raza)}`,
-      `Sexo: ${escaparHtml(match.sexo || match.genero)}`,
-      `Estado: ${escaparHtml(match.estado)}`,
-      `Ubicación: ${escaparHtml(match.ubicacion)}`
-    ].join('<br>');
-    const fotoHtml = fotoSegura
-      ? `<img src="${fotoSegura}" alt="Foto de la posible mascota coincidente" style="display:block;width:100%;max-height:180px;object-fit:cover;border-radius:12px;margin-bottom:12px;">`
-      : '';
+      match.nombre || 'Nombre no especificado',
+      `${match.especie || 'Especie no especificada'} · ${match.raza || 'Raza no especificada'}`,
+      `Sexo: ${match.sexo || match.genero || 'No especificado'}`,
+      `Estado: ${match.estado || 'No especificado'}`,
+      `Ubicación: ${match.ubicacion || 'No especificada'}`
+    ].join('\n');
     const alert = await this.alertCtrl.create({
       header: 'Posible mascota registrada',
-      message: `${fotoHtml}<div style="text-align:left">${detalles}</div><p>Encontramos esta mascota registrada en PetMatch. ¿Confirmas que se trata del mismo animal?</p>`,
+      message: `${detalles}\n\nEncontramos esta mascota registrada en PetMatch. ¿Confirmas que se trata del mismo animal?`,
       buttons: [
         { text: 'Sí, es la misma mascota', role: 'misma' },
         { text: 'No, es otra mascota', role: 'diferente' }

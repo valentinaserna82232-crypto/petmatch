@@ -23,12 +23,22 @@
 
     <div class="section-title">
       <h3>Informes Recientes</h3>
-      <button class="small-btn pm-btn-white" type="button" (click)="cargarReportes()">
-        <ion-icon name="refresh-outline"></ion-icon> Consultar
+      <button class="small-btn pm-btn-white" type="button" (click)="cargarReportes()" [disabled]="cargandoReportes">
+        <ion-icon name="refresh-outline"></ion-icon> {{ cargandoReportes ? 'Consultando...' : 'Consultar' }}
       </button>
     </div>
 
     <div class="reportes-list">
+      <div *ngIf="cargandoReportes" class="reportes-loading" role="status" aria-live="polite">
+        <ion-spinner name="crescent"></ion-spinner>
+        <span>Cargando informes...</span>
+      </div>
+
+      <div *ngIf="errorReportes" role="alert" style="text-align: center; padding: 24px 20px; background: var(--color-surface); border-radius: var(--radius-lg); border: 1px solid var(--color-border);">
+        <p style="color: var(--color-text-main); margin: 0 0 12px;">{{ errorReportes }}</p>
+        <button class="small-btn pm-btn-white" type="button" (click)="cargarReportes()">Reintentar</button>
+      </div>
+
       <div *ngFor="let r of reportes; let i = index; trackBy: trackByReporteId"
            class="reporte-card animate-slide-up stagger-{{(i % 5) + 1}}" 
            (click)="verDetalleReporte(r)" 
@@ -56,14 +66,14 @@
           <span class="user-tag">Reportado por: {{ r.nombre_usuario || 'Comunidad PetMatch' }}</span>
           
           <!-- Admin Delete Button for Sightings -->
-          <button *ngIf="authService.esAdmin" class="delete-btn" (click)="$event.stopPropagation(); eliminarReporte(r.id)" title="Eliminar reporte">
+          <button *ngIf="authService.esAdmin" class="delete-btn" (click)="$event.stopPropagation(); eliminarReporte(r)" title="Eliminar reporte">
             <ion-icon name="trash-outline"></ion-icon> Eliminar (Admin)
           </button>
         </div>
       </div>
 
       <!-- Estado vacío cuando no hay reportes -->
-      <div *ngIf="reportes.length === 0" style="text-align: center; padding: 40px 20px; background: var(--color-surface); border-radius: var(--radius-lg); border: 1px dashed var(--color-border); margin-top: 20px;">
+      <div *ngIf="!cargandoReportes && !errorReportes && reportes.length === 0" style="text-align: center; padding: 40px 20px; background: var(--color-surface); border-radius: var(--radius-lg); border: 1px dashed var(--color-border); margin-top: 20px;">
         <ion-icon name="paw-outline" style="font-size: 3rem; color: var(--color-text-light); margin-bottom: 12px;"></ion-icon>
         <h4 style="font-weight: 800; color: var(--color-text-main); margin-bottom: 6px;">No hay reportes de avistamientos</h4>
         <p style="color: var(--color-text-muted); font-size: 0.9rem; margin: 0;">Actualmente no se han registrado avistamientos o alertas en la comunidad.</p>
