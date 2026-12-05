@@ -16,7 +16,16 @@ function petmatch_allowed_origins() {
 }
 
 function petmatch_origin_is_allowed($origin) {
-    return $origin === '' || in_array($origin, petmatch_allowed_origins(), true);
+    if ($origin === '' || in_array($origin, petmatch_allowed_origins(), true)) {
+        return true;
+    }
+
+    $forwardedProto = $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '';
+    $scheme = $forwardedProto !== ''
+        ? trim(explode(',', $forwardedProto)[0])
+        : ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http');
+    $host = $_SERVER['HTTP_HOST'] ?? '';
+    return $host !== '' && hash_equals($scheme . '://' . $host, $origin);
 }
 
 function petmatch_send_cors_headers() {
@@ -33,21 +42,87 @@ function petmatch_send_cors_headers() {
     header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
 }
 
+function petmatch_token_secret() {
+    return petmatch_env('PETMATCH_TOKEN_SECRET', petmatch_env('ADMIN_TOKEN_SECRET', 'petmatch-development-secret-change-me'));
+}
+
+function petmatch_base64url_encode($value) {
+    return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
+}
+
+function petmatch_base64url_decode($value) {
+    $padding = strlen($value) % 4;
+    if ($padding > 0) {
+        $value .= str_repeat('=', 4 - $padding);
+    }
+    return base64_decode(strtr($value, '-_', '+/'), true);
+}
+
 function petmatch_start_session() {
-    if (session_status() === PHP_SESSION_ACTIVE) {
+    global $petmatchSessionCleared;
+    $petmatchSessionCleared = false;
+    $_SESSION = [];
+
+    $token = $_COOKIE['petmatch_auth'] ?? '';
+    if ($token !== '' && substr_count($token, '.') === 1) {
+        [$encodedPayload, $encodedSignature] = explode('.', $token, 2);
+        $expectedSignature = petmatch_base64url_encode(hash_hmac('sha256', $encodedPayload, petmatch_token_secret(), true));
+        $payloadJson = petmatch_base64url_decode($encodedPayload);
+        if ($payloadJson !== false && hash_equals($expectedSignature, $encodedSignature)) {
+            $payload = json_decode($payloadJson, true);
+            if (is_array($payload) && intval($payload['exp'] ?? 0) >= time()) {
+                $_SESSION = [
+                    'user_id' => intval($payload['user_id'] ?? 0),
+                    'last_activity' => intval($payload['last_activity'] ?? time()),
+                    'csrf_token' => (string)($payload['csrf_token'] ?? '')
+                ];
+            }
+        }
+    }
+
+    static $registered = false;
+    if (!$registered) {
+        register_shutdown_function('petmatch_persist_session');
+        $registered = true;
+    }
+}
+
+function petmatch_reset_session() {
+    global $petmatchSessionCleared;
+    $_SESSION = [];
+    $petmatchSessionCleared = true;
+}
+
+function petmatch_persist_session() {
+    global $petmatchSessionCleared;
+    $forwardedProto = $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '';
+    $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || trim(explode(',', $forwardedProto)[0]) === 'https';
+    $options = [
+        'expires' => time() + 43200,
+        'path' => '/',
+        'secure' => $secure,
+        'httponly' => true,
+        'samesite' => 'Lax'
+    ];
+
+    if (!empty($_SESSION['user_id']) && !empty($_SESSION['csrf_token']) && empty($petmatchSessionCleared)) {
+        $payload = [
+            'user_id' => intval($_SESSION['user_id']),
+            'last_activity' => intval($_SESSION['last_activity'] ?? time()),
+            'csrf_token' => (string)$_SESSION['csrf_token'],
+            'exp' => time() + 43200
+        ];
+        $encodedPayload = petmatch_base64url_encode(json_encode($payload));
+        $signature = petmatch_base64url_encode(hash_hmac('sha256', $encodedPayload, petmatch_token_secret(), true));
+        setcookie('petmatch_auth', $encodedPayload . '.' . $signature, $options);
         return;
     }
 
-    ini_set('session.use_strict_mode', '1');
-    ini_set('session.use_only_cookies', '1');
-    session_set_cookie_params([
-        'lifetime' => 0,
-        'path' => '/',
-        'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
-        'httponly' => true,
-        'samesite' => 'Lax'
-    ]);
-    session_start();
+    if (!empty($petmatchSessionCleared)) {
+        $options['expires'] = time() - 42000;
+        setcookie('petmatch_auth', '', $options);
+    }
 }
 
 function petmatch_current_user(mysqli $conexion) {
@@ -70,14 +145,14 @@ function petmatch_current_user(mysqli $conexion) {
 
     if (!$user) {
         $_SESSION = [];
-        session_regenerate_id(true);
+        petmatch_reset_session();
         return null;
     }
 
     $lastActivity = isset($_SESSION['last_activity']) ? intval($_SESSION['last_activity']) : 0;
     if ($lastActivity > 0 && time() - $lastActivity > 43200) {
         $_SESSION = [];
-        session_regenerate_id(true);
+        petmatch_reset_session();
         return null;
     }
 

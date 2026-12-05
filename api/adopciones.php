@@ -39,13 +39,27 @@ $conexion->query("CREATE TABLE IF NOT EXISTS seguimientos_adopcion (
     INDEX (solicitud_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
+$deliveryColumn = $conexion->query("SHOW COLUMNS FROM adopciones LIKE 'fecha_entrega'");
+if (!$deliveryColumn) {
+    http_response_code(500);
+    error_log('PetMatch adoption delivery column check failed: ' . $conexion->error);
+    echo json_encode(["exito" => false, "mensaje" => "No se pudo verificar el registro de entregas."]);
+    exit();
+}
+if ($deliveryColumn->num_rows === 0 && !$conexion->query("ALTER TABLE adopciones ADD COLUMN fecha_entrega DATE NULL")) {
+    http_response_code(500);
+    error_log('PetMatch adoption delivery column migration failed: ' . $conexion->error);
+    echo json_encode(["exito" => false, "mensaje" => "No se pudo preparar el registro de entregas."]);
+    exit();
+}
+
 switch ($method) {
     case 'GET':
         $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
         $action = isset($_GET['action']) ? trim($_GET['action']) : '';
 
         if ($action === 'conteo') {
-            $r1 = $conexion->query("SELECT COUNT(*) as c FROM adopciones WHERE estado IN ('adoptado', 'en_proceso', 'En proceso de adopción', 'Adoptado')");
+            $r1 = $conexion->query("SELECT COUNT(*) as c FROM adopciones WHERE estado IN ('adoptado', 'en_proceso', 'En proceso de adopción', 'Adoptado', 'Aprobada')");
             $c1 = $r1 ? intval($r1->fetch_assoc()['c']) : 0;
             $r2 = $conexion->query("SELECT COUNT(*) as c FROM solicitudes_adopcion");
             $c2 = $r2 ? intval($r2->fetch_assoc()['c']) : 0;
@@ -67,7 +81,7 @@ switch ($method) {
         $sql = "SELECT s.id as solicitud_id, s.adopcion_id, s.usuario_id as solicitante_id, s.mensaje, s.estado as estado_solicitud, s.fecha_solicitud,
                        a.id as adop_id, a.animal_id, a.nombre as mascota_nombre, a.especie as mascota_especie, a.raza as mascota_raza,
                        a.edad as mascota_edad, a.sexo as mascota_sexo, a.descripcion as mascota_descripcion, a.foto as mascota_foto,
-                       a.estado as estado_adopcion, a.fecha_publicacion,
+                       a.estado as estado_adopcion, a.fecha_publicacion, a.fecha_entrega,
                        u.nombre as solicitante_nombre, u.apellido as solicitante_apellido, u.correo as solicitante_correo, u.telefono as solicitante_telefono, u.ciudad as solicitante_ciudad,
                        an.estado as estado_animal, an.foto as animal_foto_actual
                 FROM solicitudes_adopcion s
@@ -112,6 +126,7 @@ switch ($method) {
                     "mascota_id" => !empty($row['animal_id']) ? intval($row['animal_id']) : intval($row['adopcion_id']),
                     "usuario_id" => intval($row['solicitante_id']),
                     "fecha_solicitud" => substr($row['fecha_solicitud'], 0, 10),
+                    "fecha_entrega" => $row['fecha_entrega'] ?? null,
                     "estado_general" => $estadoGeneral,
                     "formulario" => $formulario,
                     "mascota" => [
@@ -137,11 +152,15 @@ switch ($method) {
             }
         }
 
-        // Consultar o autogenerar seguimientos desde MySQL para cada adopción
+        // Consultar seguimientos y generar los hitos faltantes solo después de confirmar la entrega.
         foreach ($lista as &$item) {
             $adopId = intval($item['adopcion_id']);
-            $resSeg = $conexion->query("SELECT * FROM seguimientos_adopcion WHERE adopcion_id = {$adopId} ORDER BY tipo ASC");
-            $seguimientos = [];
+            if (empty($item['fecha_entrega'])) {
+                $item['seguimientos'] = [];
+                continue;
+            }
+            $resSeg = $conexion->query("SELECT * FROM seguimientos_adopcion WHERE adopcion_id = {$adopId} ORDER BY tipo ASC, id ASC");
+            $seguimientosPorTipo = [];
             if ($resSeg && $resSeg->num_rows > 0) {
                 while ($rSeg = $resSeg->fetch_assoc()) {
                     $rSeg['id'] = intval($rSeg['id']);
@@ -151,31 +170,83 @@ switch ($method) {
                         $decResp = json_decode($rSeg['respuestas'], true);
                         if ($decResp) $rSeg['respuestas'] = $decResp;
                     }
-                    $seguimientos[] = $rSeg;
-                }
-            } elseif ($item['estado_general'] === 'Aprobada') {
-                // Generar los 4 hitos (7, 30, 60, 90 días) si no existen
-                $fechaBase = !empty($item['fecha_solicitud']) ? $item['fecha_solicitud'] : date('Y-m-d');
-                foreach ([7, 30, 60, 90] as $dias) {
-                    $fechaProg = date('Y-m-d', strtotime($fechaBase . " +{$dias} days"));
-                    $solId = intval($item['id']);
-                    $stmtInsSeg = $conexion->prepare("INSERT INTO seguimientos_adopcion (adopcion_id, solicitud_id, tipo, fecha_programada, estado) VALUES (?, ?, ?, ?, 'Pendiente')");
-                    if ($stmtInsSeg) {
-                        $stmtInsSeg->bind_param("iiis", $adopId, $solId, $dias, $fechaProg);
-                        $stmtInsSeg->execute();
-                        $newId = $stmtInsSeg->insert_id;
-                        $stmtInsSeg->close();
-                        $seguimientos[] = [
-                            "id" => $newId,
-                            "adopcion_id" => $adopId,
-                            "solicitud_id" => $solId,
-                            "tipo" => $dias,
-                            "fecha_programada" => $fechaProg,
-                            "estado" => "Pendiente"
-                        ];
+                    if (!empty($rSeg['fecha_realizacion'])) {
+                        $rSeg['fecha_realizacion'] = substr($rSeg['fecha_realizacion'], 0, 10);
+                    }
+                    $existente = $seguimientosPorTipo[$rSeg['tipo']] ?? null;
+                    if (!$existente || ($existente['estado'] !== 'Completado' && $rSeg['estado'] === 'Completado')) {
+                        $seguimientosPorTipo[$rSeg['tipo']] = $rSeg;
                     }
                 }
             }
+            if ($item['estado_general'] === 'Aprobada' && !empty($item['fecha_entrega'])) {
+                $fechaBase = substr($item['fecha_entrega'], 0, 10);
+                $zonaHoraria = new DateTimeZone('America/Bogota');
+                $fechaEntrega = DateTimeImmutable::createFromFormat('!Y-m-d', $fechaBase, $zonaHoraria);
+                if (!$fechaEntrega) {
+                    http_response_code(500);
+                    error_log('PetMatch adoption delivery date is invalid for adoption ' . $adopId);
+                    echo json_encode(["exito" => false, "mensaje" => "No se pudieron calcular las fechas de seguimiento."]);
+                    exit();
+                }
+                foreach ([7, 30, 60, 90] as $dias) {
+                    $fechaProg = $fechaEntrega->modify("+{$dias} days")->format('Y-m-d');
+                    if (isset($seguimientosPorTipo[$dias])) {
+                        if ($seguimientosPorTipo[$dias]['estado'] !== 'Completado' &&
+                            substr($seguimientosPorTipo[$dias]['fecha_programada'], 0, 10) !== $fechaProg) {
+                            $idSeguimiento = intval($seguimientosPorTipo[$dias]['id']);
+                            $stmtFecha = $conexion->prepare("UPDATE seguimientos_adopcion SET fecha_programada = ? WHERE id = ? AND estado <> 'Completado'");
+                            if (!$stmtFecha) {
+                                http_response_code(500);
+                                error_log('PetMatch follow-up date update could not be prepared: ' . $conexion->error);
+                                echo json_encode(["exito" => false, "mensaje" => "No se pudieron corregir las fechas de seguimiento."]);
+                                exit();
+                            }
+                            $stmtFecha->bind_param("si", $fechaProg, $idSeguimiento);
+                            if (!$stmtFecha->execute()) {
+                                $errorFecha = $stmtFecha->error;
+                                $stmtFecha->close();
+                                http_response_code(500);
+                                error_log('PetMatch follow-up date update failed: ' . $errorFecha);
+                                echo json_encode(["exito" => false, "mensaje" => "No se pudieron corregir las fechas de seguimiento."]);
+                                exit();
+                            }
+                            $stmtFecha->close();
+                            $seguimientosPorTipo[$dias]['fecha_programada'] = $fechaProg;
+                        }
+                        continue;
+                    }
+                    $solId = intval($item['id']);
+                    $stmtInsSeg = $conexion->prepare("INSERT INTO seguimientos_adopcion (adopcion_id, solicitud_id, tipo, fecha_programada, estado) VALUES (?, ?, ?, ?, 'Pendiente')");
+                    if (!$stmtInsSeg) {
+                        http_response_code(500);
+                        error_log('PetMatch follow-up insert could not be prepared: ' . $conexion->error);
+                        echo json_encode(["exito" => false, "mensaje" => "No se pudieron crear las fechas de seguimiento."]);
+                        exit();
+                    }
+                    $stmtInsSeg->bind_param("iiis", $adopId, $solId, $dias, $fechaProg);
+                    if (!$stmtInsSeg->execute()) {
+                        $errorSeguimiento = $stmtInsSeg->error;
+                        $stmtInsSeg->close();
+                        http_response_code(500);
+                        error_log('PetMatch follow-up insert failed: ' . $errorSeguimiento);
+                        echo json_encode(["exito" => false, "mensaje" => "No se pudieron crear las fechas de seguimiento."]);
+                        exit();
+                    }
+                    $newId = $stmtInsSeg->insert_id;
+                    $stmtInsSeg->close();
+                    $seguimientosPorTipo[$dias] = [
+                        "id" => $newId,
+                        "adopcion_id" => $adopId,
+                        "solicitud_id" => $solId,
+                        "tipo" => $dias,
+                        "fecha_programada" => $fechaProg,
+                        "estado" => "Pendiente"
+                    ];
+                }
+            }
+            ksort($seguimientosPorTipo);
+            $seguimientos = array_values($seguimientosPorTipo);
             $item['seguimientos'] = $seguimientos;
         }
         unset($item);
@@ -241,7 +312,7 @@ switch ($method) {
                 if (@file_put_contents($uploadDir . $fileName, base64_decode($base64Data))) {
                     $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https://" : "http://";
                     $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-                    $evidencia_imagen = $protocol . $host . '/petmatch/api/uploads/' . $fileName;
+                    $evidencia_imagen = $protocol . $host . '/api/uploads/' . $fileName;
                 }
             }
 
@@ -272,7 +343,7 @@ switch ($method) {
             }
 
             // Buscar solicitud y adopcion
-            $stmt = $conexion->prepare("SELECT s.id, s.adopcion_id, a.animal_id, a.usuario_id as solicitante_id FROM solicitudes_adopcion s INNER JOIN adopciones a ON s.adopcion_id = a.id WHERE s.id = ?");
+            $stmt = $conexion->prepare("SELECT s.id, s.adopcion_id FROM solicitudes_adopcion s INNER JOIN adopciones a ON s.adopcion_id = a.id WHERE s.id = ?");
             $stmt->bind_param("i", $solicitud_id);
             $stmt->execute();
             $dataSol = $stmt->get_result()->fetch_assoc();
@@ -284,43 +355,173 @@ switch ($method) {
             }
 
             $adopcion_id = intval($dataSol['adopcion_id']);
-            $animal_id = !empty($dataSol['animal_id']) ? intval($dataSol['animal_id']) : null;
-            $solicitante_id = intval($dataSol['solicitante_id']);
-
             // Actualizar solicitudes_adopcion
             $conexion->query("UPDATE solicitudes_adopcion SET estado = 'aprobada' WHERE id = {$solicitud_id}");
 
             // Actualizar adopciones
-            $conexion->query("UPDATE adopciones SET estado = 'Adoptado' WHERE id = {$adopcion_id}");
-
-            // Generar los 4 hitos de seguimiento en MySQL
-            foreach ([7, 30, 60, 90] as $dias) {
-                $fechaProg = date('Y-m-d', strtotime("+{$dias} days"));
-                $stmtSeg = $conexion->prepare("INSERT INTO seguimientos_adopcion (adopcion_id, solicitud_id, tipo, fecha_programada, estado) VALUES (?, ?, ?, ?, 'Pendiente')");
-                if ($stmtSeg) {
-                    $stmtSeg->bind_param("iiis", $adopcion_id, $solicitud_id, $dias, $fechaProg);
-                    $stmtSeg->execute();
-                    $stmtSeg->close();
-                }
-            }
-
-            // Actualizar animales a 'Adoptado'
-            if ($animal_id) {
-                $conexion->query("UPDATE animales SET estado = 'Adoptado' WHERE id = {$animal_id}");
-
-                // Registrar en historial_estados_animal
-                $stmtH = $conexion->prepare("INSERT INTO historial_estados_animal (animal_id, estado_anterior, estado_nuevo, usuario_id, motivo_observacion) VALUES (?, 'En proceso de adopción', 'Adoptado', ?, 'Solicitud de adopción formalmente aprobada por el administrador')");
-                if ($stmtH) {
-                    $stmtH->bind_param("ii", $animal_id, $solicitante_id);
-                    $stmtH->execute();
-                    $stmtH->close();
-                }
-            }
+            $conexion->query("UPDATE adopciones SET estado = 'Aprobada' WHERE id = {$adopcion_id}");
 
             echo json_encode([
                 "exito" => true,
-                "mensaje" => "Solicitud de adopción aprobada exitosamente. Mascota marcada como Adoptada.",
-                "estado" => "Adoptado"
+                "mensaje" => "Solicitud aprobada. Registra la entrega cuando la mascota haya sido entregada.",
+                "estado" => "Aprobada"
+            ]);
+            exit();
+        }
+
+        if ($action === 'registrar_entrega') {
+            $currentUser = petmatch_require_admin($conexion);
+            petmatch_require_csrf();
+            $solicitud_id = isset($input['solicitud_id']) ? intval($input['solicitud_id']) : 0;
+            if ($solicitud_id <= 0) {
+                http_response_code(400);
+                echo json_encode(["exito" => false, "mensaje" => "ID de solicitud inválido."]);
+                exit();
+            }
+
+            if (!$conexion->begin_transaction()) {
+                http_response_code(500);
+                echo json_encode(["exito" => false, "mensaje" => "No se pudo iniciar el registro de la entrega."]);
+                exit();
+            }
+            $stmt = $conexion->prepare("SELECT s.estado, a.id AS adopcion_id, a.animal_id, a.fecha_entrega
+                                        FROM solicitudes_adopcion s
+                                        INNER JOIN adopciones a ON s.adopcion_id = a.id
+                                        WHERE s.id = ? LIMIT 1 FOR UPDATE");
+            if (!$stmt) {
+                $conexion->rollback();
+                http_response_code(500);
+                echo json_encode(["exito" => false, "mensaje" => "No se pudo consultar la solicitud."]);
+                exit();
+            }
+            $stmt->bind_param("i", $solicitud_id);
+            $stmt->execute();
+            $dataSol = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$dataSol) {
+                $conexion->rollback();
+                http_response_code(404);
+                echo json_encode(["exito" => false, "mensaje" => "Solicitud no encontrada."]);
+                exit();
+            }
+            if (strtolower(trim($dataSol['estado'] ?? '')) !== 'aprobada') {
+                $conexion->rollback();
+                http_response_code(409);
+                echo json_encode(["exito" => false, "mensaje" => "Solo se puede registrar la entrega de una solicitud aprobada."]);
+                exit();
+            }
+            if (!empty($dataSol['fecha_entrega'])) {
+                $conexion->commit();
+                echo json_encode([
+                    "exito" => true,
+                    "mensaje" => "La entrega ya estaba registrada.",
+                    "fecha_entrega" => substr($dataSol['fecha_entrega'], 0, 10)
+                ]);
+                exit();
+            }
+
+            $adopcion_id = intval($dataSol['adopcion_id']);
+            $animal_id = !empty($dataSol['animal_id']) ? intval($dataSol['animal_id']) : 0;
+            $zonaHoraria = new DateTimeZone('America/Bogota');
+            $fechaEntrega = (new DateTimeImmutable('today', $zonaHoraria))->format('Y-m-d');
+            $stmtEntrega = $conexion->prepare("UPDATE adopciones SET fecha_entrega = ?, estado = 'Adoptado' WHERE id = ?");
+            if (!$stmtEntrega) {
+                $conexion->rollback();
+                http_response_code(500);
+                echo json_encode(["exito" => false, "mensaje" => "No se pudo preparar el registro de la entrega."]);
+                exit();
+            }
+            $stmtEntrega->bind_param("si", $fechaEntrega, $adopcion_id);
+            if (!$stmtEntrega->execute()) {
+                $stmtEntrega->close();
+                $conexion->rollback();
+                http_response_code(500);
+                echo json_encode(["exito" => false, "mensaje" => "No se pudo registrar la entrega."]);
+                exit();
+            }
+            $stmtEntrega->close();
+
+            if ($animal_id > 0) {
+                $stmtAnimal = $conexion->prepare("SELECT estado FROM animales WHERE id = ? LIMIT 1");
+                if (!$stmtAnimal) {
+                    $conexion->rollback();
+                    http_response_code(500);
+                    echo json_encode(["exito" => false, "mensaje" => "No se pudo consultar el estado de la mascota."]);
+                    exit();
+                }
+                $stmtAnimal->bind_param("i", $animal_id);
+                $stmtAnimal->execute();
+                $animalPrevio = $stmtAnimal->get_result()->fetch_assoc();
+                $stmtAnimal->close();
+                $estadoAnterior = $animalPrevio['estado'] ?? 'En proceso de adopción';
+
+                $stmtAnimal = $conexion->prepare("UPDATE animales SET estado = 'Adoptado' WHERE id = ?");
+                $stmtAnimal->bind_param("i", $animal_id);
+                if (!$stmtAnimal->execute()) {
+                    $stmtAnimal->close();
+                    $conexion->rollback();
+                    http_response_code(500);
+                    echo json_encode(["exito" => false, "mensaje" => "No se pudo actualizar el estado de la mascota."]);
+                    exit();
+                }
+                $stmtAnimal->close();
+
+                $stmtHistorial = $conexion->prepare("INSERT INTO historial_estados_animal (animal_id, estado_anterior, estado_nuevo, usuario_id, motivo_observacion) VALUES (?, ?, 'Adoptado', ?, 'Entrega de adopción confirmada por un administrador')");
+                if (!$stmtHistorial) {
+                    $conexion->rollback();
+                    http_response_code(500);
+                    echo json_encode(["exito" => false, "mensaje" => "No se pudo registrar el historial de la mascota."]);
+                    exit();
+                }
+                $stmtHistorial->bind_param("isi", $animal_id, $estadoAnterior, $currentUser['id']);
+                if (!$stmtHistorial->execute()) {
+                    $stmtHistorial->close();
+                    $conexion->rollback();
+                    http_response_code(500);
+                    echo json_encode(["exito" => false, "mensaje" => "No se pudo registrar el historial de la mascota."]);
+                    exit();
+                }
+                $stmtHistorial->close();
+            }
+
+            foreach ([7, 30, 60, 90] as $dias) {
+                $fechaProg = (new DateTimeImmutable($fechaEntrega, $zonaHoraria))->modify("+{$dias} days")->format('Y-m-d');
+                $stmtBuscar = $conexion->prepare("SELECT id FROM seguimientos_adopcion WHERE adopcion_id = ? AND tipo = ? ORDER BY id ASC LIMIT 1");
+                $stmtBuscar->bind_param("ii", $adopcion_id, $dias);
+                $stmtBuscar->execute();
+                $seguimientoExistente = $stmtBuscar->get_result()->fetch_assoc();
+                $stmtBuscar->close();
+
+                if ($seguimientoExistente) {
+                    $seguimiento_id = intval($seguimientoExistente['id']);
+                    $stmtFecha = $conexion->prepare("UPDATE seguimientos_adopcion SET solicitud_id = ?, fecha_programada = ? WHERE id = ? AND estado <> 'Completado'");
+                    $stmtFecha->bind_param("isi", $solicitud_id, $fechaProg, $seguimiento_id);
+                    if (!$stmtFecha->execute()) {
+                        $stmtFecha->close();
+                        $conexion->rollback();
+                        http_response_code(500);
+                        echo json_encode(["exito" => false, "mensaje" => "No se pudieron actualizar las fechas de seguimiento."]);
+                        exit();
+                    }
+                    $stmtFecha->close();
+                } else {
+                    $stmtSeg = $conexion->prepare("INSERT INTO seguimientos_adopcion (adopcion_id, solicitud_id, tipo, fecha_programada, estado) VALUES (?, ?, ?, ?, 'Pendiente')");
+                    $stmtSeg->bind_param("iiis", $adopcion_id, $solicitud_id, $dias, $fechaProg);
+                    if (!$stmtSeg->execute()) {
+                        $stmtSeg->close();
+                        $conexion->rollback();
+                        http_response_code(500);
+                        echo json_encode(["exito" => false, "mensaje" => "No se pudieron crear los seguimientos."]);
+                        exit();
+                    }
+                    $stmtSeg->close();
+                }
+            }
+            $conexion->commit();
+            echo json_encode([
+                "exito" => true,
+                "mensaje" => "Entrega registrada. Los seguimientos se programaron a 7, 30, 60 y 90 días.",
+                "fecha_entrega" => $fechaEntrega
             ]);
             exit();
         }

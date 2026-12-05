@@ -242,7 +242,7 @@ $latProvided = array_key_exists('lat', $input) && $input['lat'] !== null && $inp
 $lngProvided = array_key_exists('lng', $input) && $input['lng'] !== null && $input['lng'] !== '';
 $lat = $latProvided && is_numeric($input['lat']) ? (float)$input['lat'] : null;
 $lng = $lngProvided && is_numeric($input['lng']) ? (float)$input['lng'] : null;
-$categoriasPermitidas = ['fundacion', 'veterinaria', 'hogar_paso', 'policia_ambiental', 'gelma', 'centro_atencion', 'otros'];
+$categoriasPermitidas = ['fundacion', 'veterinaria', 'hogar_paso', 'refugio', 'policia_ambiental', 'gelma', 'centro_atencion', 'otros'];
 
 if (
     $nombre === '' || strlen($nombre) > 160 ||

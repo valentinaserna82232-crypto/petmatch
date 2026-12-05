@@ -14,6 +14,29 @@ if ($conexion->connect_error) {
     exit();
 }
 
+function petmatch_asegurar_tabla_notificaciones($conexion) {
+    $sql = "CREATE TABLE IF NOT EXISTS `notificaciones` (
+        `id` INT(11) NOT NULL AUTO_INCREMENT,
+        `usuario_id` INT(11) NOT NULL,
+        `animal_id` INT(11) DEFAULT NULL,
+        `tipo` VARCHAR(50) NOT NULL DEFAULT 'ubicacion_actualizada',
+        `titulo` VARCHAR(150) NOT NULL,
+        `mensaje` TEXT NOT NULL,
+        `ubicacion_nueva` VARCHAR(255) DEFAULT NULL,
+        `fecha_hora` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        `leida` TINYINT(1) NOT NULL DEFAULT 0,
+        `datos_extra` TEXT DEFAULT NULL,
+        PRIMARY KEY (`id`),
+        KEY `usuario_id` (`usuario_id`),
+        KEY `animal_id` (`animal_id`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci";
+    if (!$conexion->query($sql)) {
+        error_log('PetMatch notifications table setup failed: ' . $conexion->error);
+        return false;
+    }
+    return true;
+}
+
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $input = json_decode(file_get_contents("php://input"), true);
 if (!$input) {
@@ -23,6 +46,11 @@ if (!$input) {
 switch ($method) {
     case 'GET':
         $currentUser = petmatch_require_user($conexion);
+        if (!petmatch_asegurar_tabla_notificaciones($conexion)) {
+            http_response_code(500);
+            echo json_encode(["exito" => false, "mensaje" => "No se pudo preparar el servicio de notificaciones."]);
+            exit();
+        }
         $usuario_id = $currentUser['id'];
 
         // Consultar notificaciones del usuario
@@ -32,8 +60,20 @@ switch ($method) {
                                    WHERE n.usuario_id = ? 
                                    ORDER BY n.id DESC 
                                    LIMIT 50");
+        if (!$stmt) {
+            http_response_code(500);
+            error_log('PetMatch notifications query could not be prepared: ' . $conexion->error);
+            echo json_encode(["exito" => false, "mensaje" => "No se pudieron consultar las notificaciones."]);
+            exit();
+        }
         $stmt->bind_param("i", $usuario_id);
-        $stmt->execute();
+        if (!$stmt->execute()) {
+            http_response_code(500);
+            error_log('PetMatch notifications query failed: ' . $stmt->error);
+            $stmt->close();
+            echo json_encode(["exito" => false, "mensaje" => "No se pudieron consultar las notificaciones."]);
+            exit();
+        }
         $res = $stmt->get_result();
 
         $notificaciones = [];
@@ -65,6 +105,11 @@ switch ($method) {
         $action = isset($_GET['action']) ? trim($_GET['action']) : (isset($input['action']) ? trim($input['action']) : '');
         $currentUser = petmatch_require_user($conexion);
         petmatch_require_csrf();
+        if (!petmatch_asegurar_tabla_notificaciones($conexion)) {
+            http_response_code(500);
+            echo json_encode(["exito" => false, "mensaje" => "No se pudo preparar el servicio de notificaciones."]);
+            exit();
+        }
         $usuario_id = $currentUser['id'];
 
         if ($action === 'marcar_leida') {

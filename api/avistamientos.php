@@ -1,9 +1,20 @@
 <?php
 header("Content-Type: application/json; charset=UTF-8");
+require_once __DIR__ . '/session_auth.php';
 include("conexion.php");
+require_once __DIR__ . '/coordinate_schema.php';
+require_once __DIR__ . '/fecha_hora.php';
 
 if ($conexion->connect_error) {
-    echo json_encode(["error" => "Error de conexión a la base de datos", "db_offline" => true]);
+    http_response_code(500);
+    echo json_encode(["exito" => false, "mensaje" => "No se pudo conectar a la base de datos.", "db_offline" => true]);
+    exit();
+}
+
+$schemaError = petmatch_ensure_coordinate_columns($conexion);
+if ($schemaError !== null) {
+    http_response_code(500);
+    echo json_encode(["exito" => false, "mensaje" => $schemaError]);
     exit();
 }
 
@@ -16,7 +27,12 @@ if (!$input) {
 switch ($method) {
     case 'GET':
         // 1. Obtener registros directos de la tabla avistamientos
-        $sql = "SELECT a.*, u.nombre as nombre_usuario FROM avistamientos a LEFT JOIN usuarios u ON a.usuario_id = u.id ORDER BY a.id DESC";
+        $sql = "SELECT a.*, an.fecha_reporte as animal_fecha_reporte,
+                       CONCAT_WS(' ', NULLIF(TRIM(u.nombre), ''), NULLIF(TRIM(u.apellido), '')) as nombre_usuario
+                FROM avistamientos a
+                LEFT JOIN usuarios u ON a.usuario_id = u.id
+                LEFT JOIN animales an ON a.animal_id = an.id
+                ORDER BY a.id DESC";
         $result = $conexion->query($sql);
         $reportes = [];
         $animalIdsEnAvistamientos = [];
@@ -36,6 +52,12 @@ switch ($method) {
                     $row['nombre_usuario'] = 'Usuario eliminado';
                 }
                 $row['usuario_id'] = ($row['usuario_id'] !== null && $row['usuario_id'] !== '') ? intval($row['usuario_id']) : null;
+                $fechaReporte = $row['fecha_reporte'] ?? null;
+                if (empty($fechaReporte)) {
+                    $fechaReporte = $row['animal_fecha_reporte'] ?? null;
+                }
+                unset($row['animal_fecha_reporte']);
+                $row['fecha_reporte'] = petmatch_hora_colombia($fechaReporte);
                 $row['origen'] = 'avistamiento';
                 $reportes[] = $row;
             }
@@ -44,7 +66,7 @@ switch ($method) {
         // 2. Obtener reportes de la tabla animales que no estén ya enlazados a avistamientos
         $sqlAnimales = "SELECT a.id, a.usuario_id, a.nombre as nombre_animal, a.especie, a.descripcion, a.ubicacion, a.lat, a.lng,
                                a.foto as imagen_evidencia, a.foto, a.estado, a.tipo_caso as tipo_reporte, a.fecha_reporte as fecha_avistamiento,
-                               u.nombre as nombre_usuario
+                               CONCAT_WS(' ', NULLIF(TRIM(u.nombre), ''), NULLIF(TRIM(u.apellido), '')) as nombre_usuario
                         FROM animales a 
                         LEFT JOIN usuarios u ON a.usuario_id = u.id 
                         WHERE a.tipo_caso IN ('perdido', 'encontrado', 'presunto_abandono', 'maltrato', 'presunto_maltrato')
@@ -58,8 +80,13 @@ switch ($method) {
                     continue; // Ya está incluido en avistamientos
                 }
                 $rowAni['animal_id'] = $aid;
+                $rowAni['fecha_reporte'] = petmatch_hora_colombia($rowAni['fecha_avistamiento'] ?? null);
+                $rowAni['fecha_avistamiento'] = $rowAni['fecha_reporte'];
                 $rowAni['es_anonimo'] = false;
                 $rowAni['origen'] = 'animal';
+                if ($rowAni['tipo_reporte'] === 'encontrado' && $rowAni['estado'] === 'Buscando propietario') {
+                    $rowAni['estado'] = 'Encontrado';
+                }
                 if (empty($rowAni['nombre_usuario'])) {
                     $rowAni['nombre_usuario'] = 'Comunidad PetMatch';
                 }
@@ -71,16 +98,6 @@ switch ($method) {
         break;
 
     case 'POST':
-        $usuario_id = isset($input['usuario_id']) ? intval($input['usuario_id']) : null;
-        if ($usuario_id !== null && $usuario_id > 0) {
-            $uCheck = $conexion->query("SELECT id FROM usuarios WHERE id = {$usuario_id}");
-            if (!$uCheck || $uCheck->num_rows == 0) {
-                $usuario_id = null;
-            }
-        } else {
-            $usuario_id = null;
-        }
-
         $nombre_animal = isset($input['nombre_animal']) ? trim($input['nombre_animal']) : 'Avistamiento';
         $especie = isset($input['especie']) ? trim($input['especie']) : 'Desconocida';
         $descripcion = isset($input['descripcion']) ? trim($input['descripcion']) : '';
@@ -89,8 +106,32 @@ switch ($method) {
         $lng = isset($input['lng']) ? floatval($input['lng']) : null;
         $imagen_evidencia = isset($input['imagen_evidencia']) ? trim($input['imagen_evidencia']) : (isset($input['foto']) ? trim($input['foto']) : '');
         $es_anonimo = isset($input['es_anonimo']) && $input['es_anonimo'] ? 1 : 0;
+        $usuarioActual = petmatch_current_user($conexion);
+        if (!$es_anonimo && !$usuarioActual) {
+            http_response_code(401);
+            echo json_encode(["exito" => false, "mensaje" => "Inicia sesión para asociar este reporte a tu cuenta."]);
+            exit();
+        }
+        if (!$es_anonimo) {
+            petmatch_require_csrf();
+        }
+        $usuario_id = (!$es_anonimo && $usuarioActual) ? intval($usuarioActual['id']) : null;
         $tipo_reporte = isset($input['tipo_reporte']) ? trim($input['tipo_reporte']) : 'avistamiento';
-        $fecha_avistamiento = date("Y-m-d");
+        $fecha_avistamiento = isset($input['fecha_avistamiento']) && is_string($input['fecha_avistamiento'])
+            ? trim($input['fecha_avistamiento'])
+            : date('Y-m-d');
+        $fechaOcurrencia = DateTimeImmutable::createFromFormat('!Y-m-d', $fecha_avistamiento);
+        $erroresFecha = DateTimeImmutable::getLastErrors();
+        if (
+            !$fechaOcurrencia ||
+            ($erroresFecha !== false && ($erroresFecha['warning_count'] > 0 || $erroresFecha['error_count'] > 0)) ||
+            $fechaOcurrencia->format('Y-m-d') !== $fecha_avistamiento ||
+            $fechaOcurrencia > new DateTimeImmutable('today')
+        ) {
+            http_response_code(400);
+            echo json_encode(["exito" => false, "mensaje" => "Ingresa una fecha del hecho válida, que no sea futura."]);
+            exit();
+        }
 
         if (empty($nombre_animal) || empty($descripcion) || empty($ubicacion)) {
             echo json_encode(["exito" => false, "mensaje" => "Todos los campos del reporte son obligatorios"]);
@@ -110,7 +151,7 @@ switch ($method) {
             if (@file_put_contents($uploadDir . $fileName, base64_decode($base64Data))) {
                 $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https://" : "http://";
                 $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-                $imagen_evidencia = $protocol . $host . '/petmatch/api/uploads/' . $fileName;
+                $imagen_evidencia = $protocol . $host . '/api/uploads/' . $fileName;
             }
         }
 
@@ -137,12 +178,21 @@ switch ($method) {
             $motivoHistorial = 'Reporte de presunto maltrato animal enviado para evaluación.';
         }
 
+        // Keep the main-page animal record and its report row in sync.
+        if (!$conexion->begin_transaction()) {
+            http_response_code(500);
+            echo json_encode(["exito" => false, "mensaje" => "No fue posible iniciar el guardado del reporte."]);
+            exit();
+        }
+
         // Crear animal correspondiente en tabla animales
         $createdAnimalId = null;
         $fechaLimite = ($tipoCasoAnimal === 'encontrado') ? date('Y-m-d H:i:s', strtotime('+30 days')) : null;
         
         // Obtener usuario válido para la tabla animales (requiere NOT NULL en BD)
-        $usuarioAnimalId = ($usuario_id !== null && $usuario_id > 0) ? $usuario_id : null;
+        $usuarioAnimalId = (!$es_anonimo && $usuarioActual && $usuarioActual['id'] > 0)
+            ? intval($usuarioActual['id'])
+            : null;
         if (!$usuarioAnimalId) {
             $uFallback = $conexion->query("SELECT id FROM usuarios WHERE rol = 'administrador' ORDER BY id ASC LIMIT 1");
             if ($uFallback && $rowU = $uFallback->fetch_assoc()) {
@@ -153,36 +203,88 @@ switch ($method) {
             }
         }
 
-        if ($usuarioAnimalId) {
-            $stmtAnimal = $conexion->prepare("INSERT INTO animales (usuario_id, nombre, especie, estado, tipo_caso, fecha_reporte, fecha_limite_revision, descripcion, ubicacion, foto, lat, lng) VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?, ?, ?)");
-            if ($stmtAnimal) {
-                $stmtAnimal->bind_param("issssssssdd", $usuarioAnimalId, $nombre_animal, $especie, $estadoInicialAnimal, $tipoCasoAnimal, $fechaLimite, $descripcion, $ubicacion, $imagen_evidencia, $lat, $lng);
-                if ($stmtAnimal->execute()) {
-                    $createdAnimalId = $stmtAnimal->insert_id;
-
-                    // Registrar en historial de estados
-                    $stmtH = $conexion->prepare("INSERT INTO historial_estados_animal (animal_id, estado_anterior, estado_nuevo, usuario_id, motivo_observacion) VALUES (?, ?, ?, ?, ?)");
-                    if ($stmtH) {
-                        $estAnt = ($tipoCasoAnimal === 'encontrado') ? 'Encontrado' : null;
-                        $stmtH->bind_param("issis", $createdAnimalId, $estAnt, $estadoInicialAnimal, $usuarioAnimalId, $motivoHistorial);
-                        $stmtH->execute();
-                        $stmtH->close();
-                    }
-                }
-                $stmtAnimal->close();
-            }
+        if (!$usuarioAnimalId) {
+            $conexion->rollback();
+            http_response_code(500);
+            echo json_encode(["exito" => false, "mensaje" => "No hay una cuenta disponible para asociar el reporte."]);
+            exit();
         }
+
+        $stmtAnimal = $conexion->prepare("INSERT INTO animales (usuario_id, nombre, especie, estado, tipo_caso, fecha_reporte, fecha_limite_revision, descripcion, ubicacion, foto, lat, lng) VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(), ?, ?, ?, ?, ?, ?)");
+        if (!$stmtAnimal) {
+            $conexion->rollback();
+            http_response_code(500);
+            echo json_encode(["exito" => false, "mensaje" => "No fue posible preparar el registro de la mascota."]);
+            exit();
+        }
+        $stmtAnimal->bind_param("issssssssdd", $usuarioAnimalId, $nombre_animal, $especie, $estadoInicialAnimal, $tipoCasoAnimal, $fechaLimite, $descripcion, $ubicacion, $imagen_evidencia, $lat, $lng);
+        try {
+            $animalGuardado = $stmtAnimal->execute();
+            $error = $stmtAnimal->error;
+        } catch (mysqli_sql_exception $e) {
+            $animalGuardado = false;
+            $error = $e->getMessage();
+        }
+        if (!$animalGuardado) {
+            $stmtAnimal->close();
+            $conexion->rollback();
+            error_log('PetMatch report animal insert failed: ' . $error);
+            http_response_code(500);
+            echo json_encode(["exito" => false, "mensaje" => "No fue posible guardar la mascota asociada al reporte. Revisa los datos e inténtalo nuevamente."]);
+            exit();
+        }
+        $createdAnimalId = $stmtAnimal->insert_id;
+        $stmtAnimal->close();
+
+        // Registrar estado inicial
+        $stmtH = $conexion->prepare("INSERT INTO historial_estados_animal (animal_id, estado_anterior, estado_nuevo, usuario_id, motivo_observacion) VALUES (?, ?, ?, ?, ?)");
+        if (!$stmtH) {
+            $conexion->rollback();
+            http_response_code(500);
+            echo json_encode(["exito" => false, "mensaje" => "No fue posible preparar el historial del reporte."]);
+            exit();
+        }
+        $estAnt = ($tipoCasoAnimal === 'encontrado') ? 'Encontrado' : null;
+        $stmtH->bind_param("issis", $createdAnimalId, $estAnt, $estadoInicialAnimal, $usuarioAnimalId, $motivoHistorial);
+        try {
+            $historialGuardado = $stmtH->execute();
+            $error = $stmtH->error;
+        } catch (mysqli_sql_exception $e) {
+            $historialGuardado = false;
+            $error = $e->getMessage();
+        }
+        if (!$historialGuardado) {
+            $stmtH->close();
+            $conexion->rollback();
+            error_log('PetMatch report history insert failed: ' . $error);
+            http_response_code(500);
+            echo json_encode(["exito" => false, "mensaje" => "No fue posible guardar el historial del reporte. Inténtalo nuevamente."]);
+            exit();
+        }
+        $stmtH->close();
 
         // Insertar en avistamientos (manejar usuario_id null de forma segura)
         if ($usuario_id !== null && $usuario_id > 0) {
-            $stmt = $conexion->prepare("INSERT INTO avistamientos (usuario_id, nombre_animal, especie, descripcion, ubicacion, foto, es_anonimo, tipo_reporte, fecha_avistamiento, estado, animal_id, lat, lng) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->bind_param("isssssisssidd", $usuario_id, $nombre_animal, $especie, $descripcion, $ubicacion, $imagen_evidencia, $es_anonimo, $tipo_reporte, $fecha_avistamiento, $estadoReporte, $createdAnimalId, $lat, $lng);
+            $stmt = $conexion->prepare("INSERT INTO avistamientos (usuario_id, nombre_animal, especie, descripcion, ubicacion, foto, es_anonimo, tipo_reporte, fecha_avistamiento, fecha_reporte, estado, animal_id, lat, lng) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), ?, ?, ?, ?)");
+            if ($stmt) {
+                $stmt->bind_param("isssssisssidd", $usuario_id, $nombre_animal, $especie, $descripcion, $ubicacion, $imagen_evidencia, $es_anonimo, $tipo_reporte, $fecha_avistamiento, $estadoReporte, $createdAnimalId, $lat, $lng);
+            }
         } else {
-            $stmt = $conexion->prepare("INSERT INTO avistamientos (usuario_id, nombre_animal, especie, descripcion, ubicacion, foto, es_anonimo, tipo_reporte, fecha_avistamiento, estado, animal_id, lat, lng) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->bind_param("sssssisssidd", $nombre_animal, $especie, $descripcion, $ubicacion, $imagen_evidencia, $es_anonimo, $tipo_reporte, $fecha_avistamiento, $estadoReporte, $createdAnimalId, $lat, $lng);
+            $stmt = $conexion->prepare("INSERT INTO avistamientos (usuario_id, nombre_animal, especie, descripcion, ubicacion, foto, es_anonimo, tipo_reporte, fecha_avistamiento, fecha_reporte, estado, animal_id, lat, lng) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), ?, ?, ?, ?)");
+            if ($stmt) {
+                $stmt->bind_param("sssssisssidd", $nombre_animal, $especie, $descripcion, $ubicacion, $imagen_evidencia, $es_anonimo, $tipo_reporte, $fecha_avistamiento, $estadoReporte, $createdAnimalId, $lat, $lng);
+            }
         }
 
-        if ($stmt && $stmt->execute()) {
+        try {
+            $reporteGuardado = $stmt && $stmt->execute();
+            $error = $stmt ? $stmt->error : $conexion->error;
+        } catch (mysqli_sql_exception $e) {
+            $reporteGuardado = false;
+            $error = $e->getMessage();
+        }
+
+        if ($reporteGuardado) {
             $last_id = $stmt->insert_id;
 
             // Si es denuncia de maltrato, registrar también en la tabla 'denuncias'
@@ -204,6 +306,14 @@ switch ($method) {
                 }
             }
 
+            if (!$conexion->commit()) {
+                $stmt->close();
+                $conexion->rollback();
+                http_response_code(500);
+                echo json_encode(["exito" => false, "mensaje" => "No fue posible confirmar el guardado del reporte en la base de datos."]);
+                exit();
+            }
+
             echo json_encode([
                 "exito" => true,
                 "id" => $last_id,
@@ -212,9 +322,12 @@ switch ($method) {
                 "mensaje" => "Reporte guardado con éxito"
             ]);
         } else {
-            echo json_encode(["exito" => false, "mensaje" => "Error MySQL: " . $stmt->error]);
+            $conexion->rollback();
+            error_log('PetMatch report insert failed: ' . $error);
+            http_response_code(500);
+            echo json_encode(["exito" => false, "mensaje" => "No fue posible guardar el reporte en la base de datos. Revisa los datos e inténtalo nuevamente."]);
         }
-        $stmt->close();
+        if ($stmt) $stmt->close();
         break;
 
     case 'PUT':
@@ -279,7 +392,7 @@ switch ($method) {
             if (@file_put_contents($uploadDir . $fileName, base64_decode($base64Data))) {
                 $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https://" : "http://";
                 $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-                $imagen_evidencia = $protocol . $host . '/petmatch/api/uploads/' . $fileName;
+                $imagen_evidencia = $protocol . $host . '/api/uploads/' . $fileName;
             }
         }
 

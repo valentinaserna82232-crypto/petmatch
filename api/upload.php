@@ -41,7 +41,7 @@ function petmatch_validate_image_bytes($bytes, $maxBytes) {
         return null;
     }
 
-    return ['bytes' => $bytes, 'extension' => $allowed[$mime]['extension']];
+    return ['bytes' => $bytes, 'extension' => $allowed[$mime]['extension'], 'mime' => $mime];
 }
 
 $bytes = null;
@@ -83,6 +83,40 @@ if (!$validated) {
 
 $newFileName = bin2hex(random_bytes(16)) . '.' . $validated['extension'];
 $destPath = $uploadDir . $newFileName;
+ $blobToken = petmatch_env('BLOB_READ_WRITE_TOKEN');
+if ($blobToken !== '' && function_exists('curl_init')) {
+    $blobPath = 'petmatch/' . $newFileName;
+    $blobUrl = 'https://blob.vercel-storage.com/' . implode('/', array_map('rawurlencode', explode('/', $blobPath)));
+    $curl = curl_init($blobUrl);
+    curl_setopt_array($curl, [
+        CURLOPT_CUSTOMREQUEST => 'PUT',
+        CURLOPT_POSTFIELDS => $validated['bytes'],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER => [
+            'Authorization: Bearer ' . $blobToken,
+            'Content-Type: ' . $validated['mime'],
+            'x-api-version: 7',
+            'x-add-random-suffix: false',
+            'x-content-type: ' . $validated['mime'],
+            'x-cache-control-max-age: 31536000'
+        ],
+        CURLOPT_TIMEOUT => 30
+    ]);
+    $blobResponse = curl_exec($curl);
+    $blobStatus = intval(curl_getinfo($curl, CURLINFO_HTTP_CODE));
+    $blobError = curl_error($curl);
+    curl_close($curl);
+    $blobData = is_string($blobResponse) ? json_decode($blobResponse, true) : null;
+    if ($blobStatus >= 200 && $blobStatus < 300 && is_array($blobData) && !empty($blobData['url'])) {
+        echo json_encode(["exito" => true, "url" => $blobData['url'], "mensaje" => "Imagen subida exitosamente"]);
+        exit();
+    }
+    error_log('PetMatch Blob upload failed: HTTP ' . $blobStatus . ' ' . $blobError);
+    http_response_code(502);
+    echo json_encode(["exito" => false, "mensaje" => "No se pudo guardar la imagen en el almacenamiento online."]);
+    exit();
+}
+
 if (file_put_contents($destPath, $validated['bytes'], LOCK_EX) === false) {
     http_response_code(500);
     echo json_encode(["exito" => false, "mensaje" => "Error al guardar la imagen en el servidor."]);
@@ -91,7 +125,7 @@ if (file_put_contents($destPath, $validated['bytes'], LOCK_EX) === false) {
 
 echo json_encode([
     "exito" => true,
-    "url" => '/petmatch/api/uploads/' . $newFileName,
+    "url" => '/api/uploads/' . $newFileName,
     "mensaje" => "Imagen subida exitosamente"
 ]);
 ?>

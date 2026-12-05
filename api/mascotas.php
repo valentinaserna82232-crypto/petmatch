@@ -2,6 +2,8 @@
 header("Content-Type: application/json; charset=UTF-8");
 require_once __DIR__ . '/session_auth.php';
 include("conexion.php");
+require_once __DIR__ . '/coordinate_schema.php';
+require_once __DIR__ . '/fecha_hora.php';
 
 if ($conexion->connect_error) {
     echo json_encode(["error" => "Error de conexión a la base de datos", "db_offline" => true]);
@@ -23,6 +25,24 @@ $hasMascotas = ($checkMascotas && $checkMascotas->num_rows > 0);
 
 $tablaMascotas = $hasAnimales ? 'animales' : 'mascotas';
 
+function petmatch_normalizar_url_imagen($value) {
+    $url = trim((string)$value);
+    if ($url === '') {
+        return $url;
+    }
+
+    $path = parse_url($url, PHP_URL_PATH);
+    if (!is_string($path)) {
+        $path = $url;
+    }
+
+    if (preg_match('#/(?:petmatch/)?api/uploads/(.+)$#i', $path, $matches)) {
+        return '/api/uploads/' . $matches[1];
+    }
+
+    return $url;
+}
+
 function normalizarFilaMascota($row, $conexion = null) {
     // Normalizar ID
     $row['id'] = intval($row['id']);
@@ -42,8 +62,11 @@ function normalizarFilaMascota($row, $conexion = null) {
         $row['genero'] = null; // No registrado en DB
     }
 
-    // Normalizar Imagen / Foto
-    $row['imagen'] = !empty($row['foto']) ? $row['foto'] : (!empty($row['imagen']) ? $row['imagen'] : 'assets/shapes.svg');
+    // Normalizar Imagen / Foto, incluyendo registros antiguos guardados con localhost.
+    $row['foto'] = petmatch_normalizar_url_imagen($row['foto'] ?? '');
+    $row['imagen'] = !empty($row['foto'])
+        ? $row['foto']
+        : petmatch_normalizar_url_imagen($row['imagen'] ?? 'assets/shapes.svg');
 
     // Normalizar Ubicación
     if (empty($row['ubicacion'])) {
@@ -64,6 +87,13 @@ function normalizarFilaMascota($row, $conexion = null) {
 
     // Normalizar Vacunado sin inventar valores
     $row['vacunado'] = !empty($row['vacunado']) ? trim($row['vacunado']) : null;
+
+    if (isset($row['fecha_reporte'])) {
+        $row['fecha_reporte'] = petmatch_hora_colombia($row['fecha_reporte']);
+    }
+    if (isset($row['fecha_registro'])) {
+        $row['fecha_registro'] = petmatch_hora_colombia($row['fecha_registro']);
+    }
 
     // Normalizar usuario_id
     $row['usuario_id'] = (isset($row['usuario_id']) && $row['usuario_id'] !== null && $row['usuario_id'] !== '') ? intval($row['usuario_id']) : null;
@@ -132,6 +162,7 @@ switch ($method) {
                     $stmtH->execute();
                     $resH = $stmtH->get_result();
                     while ($rowH = $resH->fetch_assoc()) {
+                        $rowH['fecha_hora'] = petmatch_hora_colombia($rowH['fecha_hora'] ?? null);
                         if (empty($rowH['nombre_usuario'])) {
                             $rowH['nombre_usuario'] = !empty($rowH['usuario_id']) ? 'Usuario eliminado' : 'Sistema';
                         }
@@ -149,6 +180,7 @@ switch ($method) {
                     $stmtU->execute();
                     $resU = $stmtU->get_result();
                     while ($rowU = $resU->fetch_assoc()) {
+                        $rowU['fecha_hora'] = petmatch_hora_colombia($rowU['fecha_hora'] ?? null);
                         $rowU['id'] = intval($rowU['id']);
                         $rowU['animal_id'] = intval($rowU['animal_id']);
                         $rowU['usuario_id'] = !empty($rowU['usuario_id']) ? intval($rowU['usuario_id']) : null;
@@ -362,6 +394,21 @@ switch ($method) {
             $usuario_id = isset($input['usuario_id']) ? intval($input['usuario_id']) : null;
             $observacion = isset($input['observacion']) ? trim((string)$input['observacion']) : 'Actualización de ubicación por reporte comunitario';
             $nueva_foto = isset($input['imagen']) ? trim((string)$input['imagen']) : (isset($input['foto']) ? trim((string)$input['foto']) : '');
+            $fechaHoy = isset($input['fecha_avistamiento']) && is_string($input['fecha_avistamiento'])
+                ? trim($input['fecha_avistamiento'])
+                : date('Y-m-d');
+            $fechaOcurrencia = DateTimeImmutable::createFromFormat('!Y-m-d', $fechaHoy);
+            $erroresFecha = DateTimeImmutable::getLastErrors();
+            if (
+                !$fechaOcurrencia ||
+                ($erroresFecha !== false && ($erroresFecha['warning_count'] > 0 || $erroresFecha['error_count'] > 0)) ||
+                $fechaOcurrencia->format('Y-m-d') !== $fechaHoy ||
+                $fechaOcurrencia > new DateTimeImmutable('today')
+            ) {
+                http_response_code(400);
+                echo json_encode(["exito" => false, "mensaje" => "Ingresa una fecha del hecho válida, que no sea futura."]);
+                exit();
+            }
 
             // Auto-crear tablas requeridas si no existen (evita error fatal si no se ejecutó migracion_mejoras.php)
             $conexion->query("CREATE TABLE IF NOT EXISTS `historial_ubicaciones_animal` (
@@ -471,7 +518,6 @@ switch ($method) {
             $esAnonimo = isset($input['es_anonimo']) && $input['es_anonimo'] ? 1 : 0;
             $nombreReporte = '[UBICACIÓN ACTUALIZADA] ' . ($animal['nombre'] ?: 'Mascota');
             $fotoEvidencia = !empty($nueva_foto) ? $nueva_foto : $animal['foto'];
-            $fechaHoy = date("Y-m-d");
             $estadoAvistamiento = 'Encontrado';
             if ($tipoReporte === 'perdido') {
                 $estadoAvistamiento = 'Perdido';
@@ -601,6 +647,15 @@ switch ($method) {
             exit();
         }
 
+        $usuarioActual = petmatch_require_user($conexion);
+        petmatch_require_csrf();
+        $coordinateSchemaError = petmatch_ensure_coordinate_columns($conexion);
+        if ($coordinateSchemaError !== null) {
+            http_response_code(500);
+            echo json_encode(["exito" => false, "mensaje" => $coordinateSchemaError]);
+            exit();
+        }
+
         $nombre = isset($input['nombre']) ? trim($input['nombre']) : '';
         $especie = isset($input['especie']) ? trim($input['especie']) : 'Perro';
         $raza = isset($input['raza']) ? trim($input['raza']) : '';
@@ -633,28 +688,11 @@ switch ($method) {
             if (@file_put_contents($uploadDir . $fileName, base64_decode($base64Data))) {
                 $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https://" : "http://";
                 $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-                $imagen = $protocol . $host . '/petmatch/api/uploads/' . $fileName;
+                $imagen = $protocol . $host . '/api/uploads/' . $fileName;
             }
         }
 
-        // Validar que el usuario_id exista para evitar fallo de Foreign Key en la tabla animales
-        $usuario_id = isset($input['usuario_id']) ? intval($input['usuario_id']) : 0;
-        $validUser = false;
-        if ($usuario_id > 0) {
-            $uCheck = $conexion->query("SELECT id FROM usuarios WHERE id = {$usuario_id}");
-            if ($uCheck && $uCheck->num_rows > 0) {
-                $validUser = true;
-            }
-        }
-        if (!$validUser) {
-            $uFallback = $conexion->query("SELECT id FROM usuarios ORDER BY id ASC LIMIT 1");
-            if ($uFallback && $rowU = $uFallback->fetch_assoc()) {
-                $usuario_id = intval($rowU['id']);
-            } else {
-                $conexion->query("INSERT INTO usuarios (nombre, correo, rol) VALUES ('PetMatch Admin', 'admin@petmatch.com', 'administrador')");
-                $usuario_id = $conexion->insert_id;
-            }
-        }
+        $usuario_id = intval($usuarioActual['id']);
 
         $edadInt = intval(preg_replace('/[^0-9]/', '', $edad));
         if ($edadInt == 0) $edadInt = 1;
@@ -823,7 +861,7 @@ switch ($method) {
             if (@file_put_contents($uploadDir . $fileName, base64_decode($base64Data))) {
                 $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https://" : "http://";
                 $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-                $imagen = $protocol . $host . '/petmatch/api/uploads/' . $fileName;
+                $imagen = $protocol . $host . '/api/uploads/' . $fileName;
             }
         }
 

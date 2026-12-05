@@ -101,7 +101,7 @@ switch ($action) {
                     break;
                 }
 
-                session_regenerate_id(true);
+                petmatch_reset_session();
                 $_SESSION['user_id'] = intval($row['id']);
                 $_SESSION['last_activity'] = time();
                 $csrfToken = petmatch_create_csrf_token();
@@ -248,7 +248,7 @@ switch ($action) {
 
         if ($stmt->execute()) {
             $id = $stmt->insert_id;
-            session_regenerate_id(true);
+            petmatch_reset_session();
             $_SESSION['user_id'] = intval($id);
             $_SESSION['last_activity'] = time();
             $csrfToken = petmatch_create_csrf_token();
@@ -396,19 +396,7 @@ switch ($action) {
     case 'logout':
         petmatch_require_user($conexion);
         petmatch_require_csrf();
-        $_SESSION = [];
-        if (ini_get('session.use_cookies')) {
-            $cookie = session_get_cookie_params();
-            setcookie(session_name(), '', [
-                'expires' => time() - 42000,
-                'path' => $cookie['path'],
-                'domain' => $cookie['domain'],
-                'secure' => $cookie['secure'],
-                'httponly' => $cookie['httponly'],
-                'samesite' => $cookie['samesite'] ?? 'Lax'
-            ]);
-        }
-        session_destroy();
+        petmatch_reset_session();
         echo json_encode(["exito" => true]);
         break;
 

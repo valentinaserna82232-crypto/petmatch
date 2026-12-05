@@ -139,14 +139,13 @@ export class MascotasService {
 
 
   private getBaseUrl(): string {
-    const host = window.location.hostname || 'localhost';
-    return `${window.location.protocol}//${host}`;
+    return environment.apiBaseUrl || window.location.origin;
   }
-  private apiMascotasUrl = this.getBaseUrl() + '/petmatch/api/mascotas.php';
-  private apiAvistamientosUrl = this.getBaseUrl() + '/petmatch/api/avistamientos.php';
-  private apiUploadUrl = this.getBaseUrl() + '/petmatch/api/upload.php';
-  private apiEstadisticasUrl = this.getBaseUrl() + '/petmatch/api/estadisticas.php';
-  private apiNotificacionesUrl = this.getBaseUrl() + '/petmatch/api/notificaciones.php';
+  private apiMascotasUrl = this.getBaseUrl() + '/api/mascotas.php';
+  private apiAvistamientosUrl = this.getBaseUrl() + '/api/avistamientos.php';
+  private apiUploadUrl = this.getBaseUrl() + '/api/upload.php';
+  private apiEstadisticasUrl = this.getBaseUrl() + '/api/estadisticas.php';
+  private apiNotificacionesUrl = this.getBaseUrl() + '/api/notificaciones.php';
 
   private mascotasSubject = new BehaviorSubject<Mascota[]>([]);
   public mascotas$: Observable<Mascota[]> = this.mascotasSubject.asObservable();
