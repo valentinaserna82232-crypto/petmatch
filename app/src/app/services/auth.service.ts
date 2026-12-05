@@ -3,7 +3,6 @@ import { HttpClient } from '@angular/common/http';
 import { ModalController } from '@ionic/angular';
 import { BehaviorSubject, Observable, of, TimeoutError } from 'rxjs';
 import { catchError, tap, timeout } from 'rxjs/operators';
-import { environment } from '../../environments/environment';
 
 export interface Usuario {
   id: number;
@@ -22,9 +21,10 @@ export interface Usuario {
 })
 export class AuthService {
   private getBaseUrl(): string {
-    return environment.apiBaseUrl || window.location.origin;
+    const host = window.location.hostname || 'localhost';
+    return `${window.location.protocol}//${host}`;
   }
-  private apiUrl = this.getBaseUrl() + '/api/auth.php';
+  private apiUrl = this.getBaseUrl() + '/petmatch/api/auth.php';
 
   private usuarioSubject = new BehaviorSubject<Usuario | null>(this.getStoredUser());
   public usuario$: Observable<Usuario | null> = this.usuarioSubject.asObservable();
