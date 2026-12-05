@@ -1,0 +1,62 @@
+name: Publish PetMatch to alwaysdata
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alwaysdata-production
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies and build Angular
+        working-directory: app
+        run: |
+          npm ci
+          npm run build
+
+      - name: Configure SSH
+        env:
+          ALWAYSDATA_SSH_KEY: ${{ secrets.ALWAYSDATA_SSH_KEY }}
+          ALWAYSDATA_KNOWN_HOSTS: ${{ vars.ALWAYSDATA_KNOWN_HOSTS }}
+        run: |
+          test -n "$ALWAYSDATA_SSH_KEY"
+          test -n "$ALWAYSDATA_KNOWN_HOSTS"
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$ALWAYSDATA_SSH_KEY" > "$HOME/.ssh/alwaysdata"
+          chmod 600 "$HOME/.ssh/alwaysdata"
+          printf '%s\n' "$ALWAYSDATA_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+      - name: Publish static app and site rules
+        env:
+          ALWAYSDATA_HOST: ${{ vars.ALWAYSDATA_HOST }}
+        run: |
+          test -n "$ALWAYSDATA_HOST"
+          SSH_OPTIONS="-i $HOME/.ssh/alwaysdata -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts"
+          rsync -avz \
+            --exclude='/petmatch/api/***' \
+            -e "ssh -p 22 $SSH_OPTIONS" \
+            app/www/ \
+            "petmatch-1@$ALWAYSDATA_HOST:/home/petmatch-1/www/"
+          scp -P 22 $SSH_OPTIONS \
+            deploy/alwaysdata/.htaccess \
+            "petmatch-1@$ALWAYSDATA_HOST:/home/petmatch-1/www/.htaccess"
