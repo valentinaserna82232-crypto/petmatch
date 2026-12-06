@@ -106,7 +106,7 @@ function petmatch_persist_session() {
         'samesite' => 'Lax'
     ];
 
-    if (!empty($_SESSION['user_id']) && !empty($_SESSION['csrf_token']) && empty($petmatchSessionCleared)) {
+    if (!empty($_SESSION['user_id']) && !empty($_SESSION['csrf_token'])) {
         $payload = [
             'user_id' => intval($_SESSION['user_id']),
             'last_activity' => intval($_SESSION['last_activity'] ?? time()),
