@@ -2,6 +2,7 @@ import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { filter, take } from 'rxjs';
 import { IonButton, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { addCircleOutline, callOutline, createOutline, locationOutline, mailOutline, pawOutline, searchOutline, timeOutline, trashOutline, eyeOutline, eyeOffOutline } from 'ionicons/icons';
@@ -18,7 +19,7 @@ import { LugarAyudaFormModalComponent } from '../components/lugar-ayuda-form-mod
     <ion-header class="ion-no-border">
       <ion-toolbar class="help-toolbar">
         <ion-title>Red de Ayuda</ion-title>
-        <ion-button *ngIf="authService.esAdmin" slot="end" fill="clear" (click)="abrirFormulario()">
+        <ion-button *ngIf="esAdminVerificado" slot="end" fill="clear" (click)="abrirFormulario()">
           <ion-icon name="add-circle-outline" slot="start"></ion-icon>
           Agregar
         </ion-button>
@@ -113,7 +114,7 @@ import { LugarAyudaFormModalComponent } from '../components/lugar-ayuda-form-mod
               <p class="place-meta" *ngIf="lugar.whatsapp">
                 WhatsApp: {{ lugar.whatsapp }}
               </p>
-              <span *ngIf="authService.esAdmin && !lugar.activo" class="hidden-badge">Oculto para visitantes</span>
+              <span *ngIf="esAdminVerificado && !lugar.activo" class="hidden-badge">Oculto para visitantes</span>
               <div class="place-actions">
                 <button *ngIf="tieneCoordenadas(lugar)" type="button" class="primary-action" (click)="verUbicacion(lugar)">
                   <ion-icon name="location-outline"></ion-icon> Ver en mapa
@@ -129,7 +130,7 @@ import { LugarAyudaFormModalComponent } from '../components/lugar-ayuda-form-mod
                 <a *ngIf="!lugar.telefono && !lugar.whatsapp && lugar.correo" class="secondary-action contact-action" [href]="'mailto:' + lugar.correo">Contactar</a>
                 <a *ngIf="lugar.sitio_web" class="secondary-action" [href]="lugar.sitio_web" target="_blank" rel="noopener noreferrer">Sitio oficial</a>
               </div>
-              <div *ngIf="authService.esAdmin" class="admin-actions" aria-label="Administrar establecimiento">
+              <div *ngIf="esAdminVerificado" class="admin-actions" aria-label="Administrar establecimiento">
                 <button type="button" (click)="abrirFormulario(lugar)">
                   <ion-icon name="create-outline"></ion-icon> Editar
                 </button>
@@ -161,7 +162,7 @@ export class RedAyudaPage implements OnInit {
   municipioFiltro = 'todos';
   tipoAtencionFiltro = 'todos';
   disponibilidadFiltro: 'todas' | 'disponible' | 'no-disponible' = 'todas';
-  cargando = false;
+  cargando = true;
   errorMensaje = '';
 
   constructor(
@@ -175,7 +176,13 @@ export class RedAyudaPage implements OnInit {
   }
 
   ngOnInit() {
-    this.cargarLugares();
+    this.authService.sesionVerificada$
+      .pipe(filter(verificada => verificada), take(1))
+      .subscribe(() => this.cargarLugares());
+  }
+
+  get esAdminVerificado(): boolean {
+    return this.authService.sesionVerificada && this.authService.esAdmin;
   }
 
   get lugaresFiltrados(): LugarAyuda[] {
@@ -221,7 +228,7 @@ export class RedAyudaPage implements OnInit {
   cargarLugares() {
     this.cargando = true;
     this.errorMensaje = '';
-    this.redAyudaService.listar(this.authService.esAdmin).subscribe({
+    this.redAyudaService.listar(this.esAdminVerificado).subscribe({
       next: lugares => {
         this.lugares = lugares;
         this.cargando = false;

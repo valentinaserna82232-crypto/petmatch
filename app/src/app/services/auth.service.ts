@@ -21,6 +21,10 @@ export interface Usuario {
   providedIn: 'root'
 })
 export class AuthService {
+  private readonly sesionVerificadaSubject = new BehaviorSubject(false);
+  public readonly sesionVerificada$ = this.sesionVerificadaSubject.asObservable();
+  private versionEstadoSesion = 0;
+
   private getBaseUrl(): string {
     const host = window.location.hostname || 'localhost';
     return `${window.location.protocol}//${host}`;
@@ -49,9 +53,12 @@ export class AuthService {
 
   private verificarSesion() {
     const user = this.usuarioSubject.value;
+    const versionVerificacion = this.versionEstadoSesion;
     this.http.post<any>(this.apiUrl, { action: 'verify_session' }, { withCredentials: true }).pipe(
       catchError(() => of({ valido: false, usuario: null }))
     ).subscribe(res => {
+      if (versionVerificacion !== this.versionEstadoSesion) return;
+
       if (res?.valido === true && res.usuario) {
         if (res.csrf_token) sessionStorage.setItem('petmatch_csrf_token', res.csrf_token);
         localStorage.setItem('petmatch_user', JSON.stringify(res.usuario));
@@ -62,6 +69,7 @@ export class AuthService {
         this.usuarioSubject.next(null);
         if (user?.rol === 'admin') this.abrirLoginAdmin('Tu sesión de administrador expiró. Ingresa nuevamente.');
       }
+      this.sesionVerificadaSubject.next(true);
     });
   }
 
@@ -85,6 +93,10 @@ export class AuthService {
 
   public get estaAutenticado(): boolean {
     return this.usuarioSubject.value !== null;
+  }
+
+  public get sesionVerificada(): boolean {
+    return this.sesionVerificadaSubject.value;
   }
 
   public actualizarUsuarioActual(cambios: Partial<Usuario>) {
@@ -129,9 +141,11 @@ export class AuthService {
 
   private guardarSesion(res: any) {
     if (res && res.exito && res.usuario) {
+      this.versionEstadoSesion++;
       if (res.csrf_token) sessionStorage.setItem('petmatch_csrf_token', res.csrf_token);
       localStorage.setItem('petmatch_user', JSON.stringify(res.usuario));
       this.usuarioSubject.next(res.usuario);
+      this.sesionVerificadaSubject.next(true);
     }
   }
 
@@ -195,9 +209,11 @@ export class AuthService {
   }
 
   public logout() {
+    this.versionEstadoSesion++;
     this.http.post<any>(this.apiUrl, { action: 'logout' }, { withCredentials: true }).subscribe({ error: () => undefined });
     localStorage.removeItem('petmatch_user');
     sessionStorage.removeItem('petmatch_csrf_token');
     this.usuarioSubject.next(null);
+    this.sesionVerificadaSubject.next(true);
   }
 }
