@@ -108,7 +108,7 @@ export class SeguimientoService {
   }
 
   public cargarAdopcionesBackend() {
-    this.http.get<Adopcion[]>(this.apiAdopcionesUrl).pipe(
+    this.http.get<Adopcion[]>(this.apiAdopcionesUrl, { withCredentials: true }).pipe(
       tap(data => {
         if (Array.isArray(data) && data.length > 0) {
           const merged = this.combinarConSeguimientosLocales(data);
@@ -146,7 +146,7 @@ export class SeguimientoService {
   }
 
   public obtenerAdopcionesDeUsuario(usuario_id: number): Observable<Adopcion[]> {
-    return this.http.get<Adopcion[]>(`${this.apiAdopcionesUrl}?usuario_id=${usuario_id}`).pipe(
+    return this.http.get<Adopcion[]>(`${this.apiAdopcionesUrl}?usuario_id=${usuario_id}`, { withCredentials: true }).pipe(
       tap(data => {
         if (Array.isArray(data)) {
           const merged = this.combinarConSeguimientosLocales(data);
@@ -161,7 +161,7 @@ export class SeguimientoService {
   }
 
   public obtenerTodasLasAdopciones(): Observable<Adopcion[]> {
-    return this.http.get<Adopcion[]>(this.apiAdopcionesUrl).pipe(
+    return this.http.get<Adopcion[]>(this.apiAdopcionesUrl, { withCredentials: true }).pipe(
       tap(data => {
         if (Array.isArray(data)) {
           const merged = this.combinarConSeguimientosLocales(data);
@@ -193,7 +193,7 @@ export class SeguimientoService {
       formulario: formulario
     };
 
-    return this.http.post<any>(this.apiAdopcionesUrl, payload).pipe(
+    return this.http.post<any>(this.apiAdopcionesUrl, payload, { withCredentials: true }).pipe(
       tap(res => {
         const adopciones = this.adopcionesSubject.value;
         const nuevaSolicitud: Adopcion = {
@@ -219,7 +219,7 @@ export class SeguimientoService {
 
   public aprobarSolicitud(adopcionId: number): Observable<any> {
     const payload = { solicitud_id: adopcionId };
-    return this.http.post<any>(`${this.apiAdopcionesUrl}?action=aprobar`, payload).pipe(
+    return this.http.post<any>(`${this.apiAdopcionesUrl}?action=aprobar`, payload, { withCredentials: true }).pipe(
       tap(res => {
         if (res?.exito !== true) return;
         const adopciones = this.adopcionesSubject.value;
@@ -261,7 +261,7 @@ export class SeguimientoService {
 
   public rechazarSolicitud(adopcionId: number, motivo: string): Observable<any> {
     const payload = { solicitud_id: adopcionId, motivo: motivo };
-    return this.http.post<any>(`${this.apiAdopcionesUrl}?action=rechazar`, payload).pipe(
+    return this.http.post<any>(`${this.apiAdopcionesUrl}?action=rechazar`, payload, { withCredentials: true }).pipe(
       tap(() => {
         const adopciones = this.adopcionesSubject.value;
         const adopcion = adopciones.find(a => a.id === adopcionId);
@@ -315,7 +315,7 @@ export class SeguimientoService {
       ...datosFormulario
     };
 
-    return this.http.post<any>(`${this.apiAdopcionesUrl}?action=guardar_seguimiento`, payload).pipe(
+    return this.http.post<any>(`${this.apiAdopcionesUrl}?action=guardar_seguimiento`, payload, { withCredentials: true }).pipe(
       tap(() => {
         this.cargarAdopcionesBackend();
       }),

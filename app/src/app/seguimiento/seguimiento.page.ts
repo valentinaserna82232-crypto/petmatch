@@ -1,6 +1,7 @@
 import { Component, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { filter, take } from 'rxjs';
 import { IonHeader, IonToolbar, IonTitle, IonContent, IonIcon, IonBadge, IonSpinner, ModalController } from '@ionic/angular';
 import { SeguimientoService, Adopcion, Seguimiento } from '../services/seguimiento.service';
 import { AuthService } from '../services/auth.service';
@@ -23,7 +24,7 @@ export class SeguimientoPage {
   todasLasSolicitudes: Adopcion[] = [];
   vistaActual: 'mis-adopciones' | 'admin-solicitudes' = 'mis-adopciones';
   cargandoSolicitudes = false;
-  cargandoAdopciones = false;
+  cargandoAdopciones = true;
   errorSolicitudes: string | null = null;
 
   constructor(
@@ -37,7 +38,9 @@ export class SeguimientoPage {
   }
 
   ionViewWillEnter() {
-    this.cargarDatos();
+    this.authService.sesionVerificada$
+      .pipe(filter(verificada => verificada), take(1))
+      .subscribe(() => this.cargarDatos());
   }
 
   trackByAdopcionId(_index: number, adopcion: Adopcion): number {
@@ -68,6 +71,11 @@ export class SeguimientoPage {
   }
 
   cargarSolicitudesAdmin() {
+    if (!this.authService.sesionVerificada) {
+      this.cargandoSolicitudes = true;
+      return;
+    }
+
     this.cargandoSolicitudes = true;
     this.errorSolicitudes = null;
     this.cdr.detectChanges();

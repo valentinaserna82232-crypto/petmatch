@@ -9,6 +9,46 @@ describe('SeguimientoService schedule merging', () => {
     localStorage.clear();
   });
 
+  it('sends session cookies with protected adoption list requests', () => {
+    const http = { get: vi.fn().mockReturnValue(of([])) };
+    TestBed.configureTestingModule({
+      providers: [
+        SeguimientoService,
+        { provide: HttpClient, useValue: http }
+      ]
+    });
+
+    const service = TestBed.inject(SeguimientoService);
+    service.obtenerAdopcionesDeUsuario(4).subscribe();
+    service.obtenerTodasLasAdopciones().subscribe();
+
+    expect(http.get).toHaveBeenNthCalledWith(1, expect.any(String), { withCredentials: true });
+    expect(http.get).toHaveBeenNthCalledWith(2, expect.any(String), { withCredentials: true });
+    expect(http.get).toHaveBeenNthCalledWith(3, expect.any(String), { withCredentials: true });
+  });
+
+  it('sends session cookies with admin adoption mutations', () => {
+    const http = {
+      get: vi.fn().mockReturnValue(of([])),
+      post: vi.fn().mockReturnValue(of({ exito: true }))
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        SeguimientoService,
+        { provide: HttpClient, useValue: http }
+      ]
+    });
+
+    const service = TestBed.inject(SeguimientoService);
+    service.aprobarSolicitud(21).subscribe();
+
+    expect(http.post).toHaveBeenCalledWith(
+      expect.any(String),
+      { solicitud_id: 21 },
+      { withCredentials: true }
+    );
+  });
+
   it('keeps the backend follow-up date instead of stale local pending dates', () => {
     const adoption: Adopcion = {
       id: 21,
