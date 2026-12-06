@@ -2,6 +2,7 @@ Options -Indexes
 RewriteEngine On
 
 RewriteRule ^api/uploads/(.*)$ /petmatch/api/uploads/$1 [L]
+RewriteRule ^api/(.*)$ /petmatch/api/$1 [L]
 RewriteRule ^petmatch/api/ - [L]
 
 RewriteCond %{REQUEST_FILENAME} -f [OR]
