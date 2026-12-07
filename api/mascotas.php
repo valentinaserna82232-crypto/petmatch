@@ -23,6 +23,9 @@ $hasAnimales = ($checkAnimales && $checkAnimales->num_rows > 0);
 $checkMascotas = $conexion->query("SHOW TABLES LIKE 'mascotas'");
 $hasMascotas = ($checkMascotas && $checkMascotas->num_rows > 0);
 
+$checkAvistamientos = $conexion->query("SHOW TABLES LIKE 'avistamientos'");
+$hasAvistamientos = ($checkAvistamientos && $checkAvistamientos->num_rows > 0);
+
 $tablaMascotas = $hasAnimales ? 'animales' : 'mascotas';
 
 function petmatch_normalizar_url_imagen($value) {
@@ -794,7 +797,7 @@ switch ($method) {
         // Obtener registro existente y verificar existencia
         $animalExistente = null;
         if ($hasAnimales) {
-            $stmtCheck = $conexion->prepare("SELECT id, usuario_id, estado, tipo_caso FROM animales WHERE id = ?");
+            $stmtCheck = $conexion->prepare("SELECT id, usuario_id, estado, tipo_caso, lat, lng FROM animales WHERE id = ?");
             $stmtCheck->bind_param("i", $id);
             $stmtCheck->execute();
             $animalExistente = $stmtCheck->get_result()->fetch_assoc();
@@ -848,6 +851,39 @@ switch ($method) {
             $tipoCasoNuevo = 'maltrato';
         }
 
+        $latRecibida = isset($input['lat']) && $input['lat'] !== '' ? $input['lat'] : null;
+        $lngRecibida = isset($input['lng']) && $input['lng'] !== '' ? $input['lng'] : null;
+        $actualizarCoordenadas = $latRecibida !== null && $lngRecibida !== null;
+        if ($actualizarCoordenadas) {
+            if (
+                !is_numeric($latRecibida) || !is_numeric($lngRecibida) ||
+                !is_finite((float)$latRecibida) || !is_finite((float)$lngRecibida) ||
+                (float)$latRecibida < -90 || (float)$latRecibida > 90 ||
+                (float)$lngRecibida < -180 || (float)$lngRecibida > 180
+            ) {
+                http_response_code(400);
+                echo json_encode(["exito" => false, "mensaje" => "Las coordenadas de ubicación no son válidas."]);
+                exit();
+            }
+            $latRecibida = (float)$latRecibida;
+            $lngRecibida = (float)$lngRecibida;
+        }
+
+        $latParaReporte = null;
+        $lngParaReporte = null;
+        if ($actualizarCoordenadas) {
+            $latParaReporte = $latRecibida;
+            $lngParaReporte = $lngRecibida;
+        } elseif (
+            is_numeric($animalExistente['lat'] ?? null) &&
+            is_numeric($animalExistente['lng'] ?? null) &&
+            (float)$animalExistente['lat'] >= -90 && (float)$animalExistente['lat'] <= 90 &&
+            (float)$animalExistente['lng'] >= -180 && (float)$animalExistente['lng'] <= 180
+        ) {
+            $latParaReporte = (float)$animalExistente['lat'];
+            $lngParaReporte = (float)$animalExistente['lng'];
+        }
+
         // Si la imagen viene en base64, guardarla como archivo físico
         if (!empty($imagen) && preg_match('/^data:image\/(\w+);base64,/', $imagen, $matches)) {
             $uploadDir = __DIR__ . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR;
@@ -870,10 +906,64 @@ switch ($method) {
 
         if ($hasAnimales) {
             $motivoNoDisp = ($estadoNuevo === 'No disponible') ? (isset($input['motivo_observacion']) ? trim($input['motivo_observacion']) : null) : null;
-            $stmt = $conexion->prepare("UPDATE animales SET nombre=?, especie=?, raza=?, edad=?, sexo=?, descripcion=?, ubicacion=?, foto=?, estado=?, tipo_caso=?, motivo_no_disponible=? WHERE id=?");
-            $stmt->bind_param("ssssissssssi", $nombre, $especie, $raza, $edadInt, $genero, $descripcion, $ubicacion, $imagen, $estadoNuevo, $tipoCasoNuevo, $motivoNoDisp, $id);
-            $stmt->execute();
-            $stmt->close();
+            $transaccionIniciada = false;
+            try {
+                $conexion->begin_transaction();
+                $transaccionIniciada = true;
+
+                $stmt = $conexion->prepare("UPDATE animales SET nombre=?, especie=?, raza=?, edad=?, sexo=?, descripcion=?, ubicacion=?, foto=?, estado=?, tipo_caso=?, motivo_no_disponible=? WHERE id=?");
+                if (!$stmt) {
+                    throw new mysqli_sql_exception($conexion->error);
+                }
+                $stmt->bind_param("ssssissssssi", $nombre, $especie, $raza, $edadInt, $genero, $descripcion, $ubicacion, $imagen, $estadoNuevo, $tipoCasoNuevo, $motivoNoDisp, $id);
+                if (!$stmt->execute()) {
+                    throw new mysqli_sql_exception($stmt->error);
+                }
+                $stmt->close();
+
+                if ($actualizarCoordenadas) {
+                    $stmtCoordenadas = $conexion->prepare("UPDATE animales SET lat = ?, lng = ? WHERE id = ?");
+                    if (!$stmtCoordenadas) {
+                        throw new mysqli_sql_exception($conexion->error);
+                    }
+                    $stmtCoordenadas->bind_param("ddi", $latRecibida, $lngRecibida, $id);
+                    if (!$stmtCoordenadas->execute()) {
+                        throw new mysqli_sql_exception($stmtCoordenadas->error);
+                    }
+                    $stmtCoordenadas->close();
+                }
+
+                if ($hasAvistamientos) {
+                    if ($latParaReporte !== null && $lngParaReporte !== null) {
+                        $stmtAvistamientos = $conexion->prepare("UPDATE avistamientos SET ubicacion = ?, lat = ?, lng = ? WHERE animal_id = ? ORDER BY id DESC LIMIT 1");
+                        if (!$stmtAvistamientos) {
+                            throw new mysqli_sql_exception($conexion->error);
+                        }
+                        $stmtAvistamientos->bind_param("sddi", $ubicacion, $latParaReporte, $lngParaReporte, $id);
+                    } else {
+                        $stmtAvistamientos = $conexion->prepare("UPDATE avistamientos SET ubicacion = ? WHERE animal_id = ? ORDER BY id DESC LIMIT 1");
+                        if (!$stmtAvistamientos) {
+                            throw new mysqli_sql_exception($conexion->error);
+                        }
+                        $stmtAvistamientos->bind_param("si", $ubicacion, $id);
+                    }
+                    if (!$stmtAvistamientos->execute()) {
+                        throw new mysqli_sql_exception($stmtAvistamientos->error);
+                    }
+                    $stmtAvistamientos->close();
+                }
+
+                $conexion->commit();
+                $transaccionIniciada = false;
+            } catch (mysqli_sql_exception $e) {
+                if ($transaccionIniciada) {
+                    $conexion->rollback();
+                }
+                error_log('PetMatch animal location update failed: ' . $e->getMessage());
+                http_response_code(500);
+                echo json_encode(["exito" => false, "mensaje" => "No se pudieron guardar de forma sincronizada los datos de ubicación."]);
+                exit();
+            }
 
             // Si el estado cambió, registrar en historial_estados_animal
             if ($animalExistente && $estadoNuevo !== $animalExistente['estado']) {
