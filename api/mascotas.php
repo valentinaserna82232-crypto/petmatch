@@ -719,7 +719,7 @@ switch ($method) {
                 // Registrar estado inicial en historial
                 $stmtHInit = $conexion->prepare("INSERT INTO historial_estados_animal (animal_id, estado_anterior, estado_nuevo, usuario_id, motivo_observacion) VALUES (?, NULL, ?, ?, 'Registro inicial del animal en PetMatch')");
                 if ($stmtHInit) {
-                    $stmtHInit->bind_param("isis", $insertId, $estadoInicial, $usuario_id);
+                    $stmtHInit->bind_param("isi", $insertId, $estadoInicial, $usuario_id);
                     $stmtHInit->execute();
                     $stmtHInit->close();
                 }
