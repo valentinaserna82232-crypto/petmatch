@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { BehaviorSubject, Observable, Observer, of } from 'rxjs';
-import { catchError, finalize, map, tap } from 'rxjs/operators';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { BehaviorSubject, MonoTypeOperatorFunction, Observable, Observer, of, throwError, timer } from 'rxjs';
+import { catchError, finalize, map, retry, tap } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
 export type EstadoAnimal = 
   | 'Perdido'
@@ -150,6 +150,15 @@ export class MascotasService {
   private apiEstadisticasUrl = this.apiBaseUrl + '/estadisticas.php';
   private apiNotificacionesUrl = this.apiBaseUrl + '/notificaciones.php';
 
+  private retryNetworkFailure<T>(): MonoTypeOperatorFunction<T> {
+    return retry({
+      count: 1,
+      delay: (error: HttpErrorResponse) => error.status === 0
+        ? timer(1000)
+        : throwError(() => error)
+    });
+  }
+
   private normalizarUrlImagen(url: string | undefined): string | undefined {
     if (!url) return url;
 
@@ -250,6 +259,7 @@ export class MascotasService {
   public cargarEstadisticas(): Observable<Estadisticas> {
     const ts = new Date().getTime();
     return this.http.get<Estadisticas>(`${this.apiEstadisticasUrl}?t=${ts}`).pipe(
+      this.retryNetworkFailure(),
       catchError(() => {
         return this.http.get<Estadisticas>(`${this.apiMascotasUrl}?action=estadisticas&t=${ts}`);
       }),
@@ -322,6 +332,7 @@ export class MascotasService {
       (!estado || estado.toLowerCase() === 'todos' || estado.toLowerCase() === 'all');
     const url = `${this.apiMascotasUrl}?especie=${encodeURIComponent(especie)}&q=${encodeURIComponent(busqueda)}&estado=${encodeURIComponent(estado)}`;
     this.http.get<Mascota[]>(url).pipe(
+      this.retryNetworkFailure(),
       tap((data: any) => {
         if (requestVersion === this.mascotasLoadVersion && Array.isArray(data)) {
           const mascotas = data.map((mascota: Mascota) => this.normalizarMascota(mascota));

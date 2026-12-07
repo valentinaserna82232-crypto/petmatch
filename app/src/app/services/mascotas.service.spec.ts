@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { defer, of, throwError } from 'rxjs';
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { MascotasService } from './mascotas.service';
 
@@ -96,6 +96,36 @@ describe('MascotasService', () => {
     expect(imagen).toBe(
       `${window.location.protocol}//${window.location.hostname}/petmatch/api/uploads/caballo.jpg`
     );
+  });
+
+  it('retries the pet catalogue once after a network-level failure', async () => {
+    vi.useFakeTimers();
+    try {
+      let attempts = 0;
+      httpClient.get.mockReturnValue(defer(() => {
+        attempts += 1;
+        return attempts === 1
+          ? throwError(() => ({ status: 0 }))
+          : of([{
+            id: 1,
+            nombre: 'Luna',
+            especie: 'Gato',
+            descripcion: '',
+            ubicacion: '',
+            imagen: ''
+          }]);
+      }));
+
+      service.cargarMascotas();
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(attempts).toBe(2);
+      let mascotas: { nombre: string }[] = [];
+      service.mascotas$.subscribe(value => mascotas = value);
+      expect(mascotas[0]?.nombre).toBe('Luna');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('loads unique custom species from the registered animals', () => {
