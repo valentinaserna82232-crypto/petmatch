@@ -1,7 +1,7 @@
 import { Component, EnvironmentInjector, inject } from '@angular/core';
 import { IonTabs, IonTabBar, IonTabButton, IonIcon, IonLabel } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { home, paw, person, heart, map, heartCircleOutline } from 'ionicons/icons';
+import { home, paw, pawOutline, person, heart, map, heartCircleOutline } from 'ionicons/icons';
 
 @Component({
   selector: 'app-tabs',
@@ -14,6 +14,6 @@ export class TabsPage {
   public environmentInjector = inject(EnvironmentInjector);
 
   constructor() {
-    addIcons({ home, paw, person, heart, map, heartCircleOutline });
+    addIcons({ home, paw, pawOutline, person, heart, map, heartCircleOutline });
   }
 }

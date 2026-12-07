@@ -1,4 +1,5 @@
 <?php
+ob_start();
 require_once __DIR__ . '/env.php';
 
 function petmatch_allowed_origins() {
