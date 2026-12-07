@@ -163,7 +163,7 @@ import { AuthService } from '../../services/auth.service';
             <textarea 
               [(ngModel)]="motivoObservacion" 
               rows="3" 
-              class="pm-input" 
+              class="pm-input dictamen-motivo"
               placeholder="Ingresa la justificación oficial del dictamen (ej: Animal sano vacunado y desparasitado; o Propietario verificado con carnet de vacunación y fotos)..."></textarea>
           </div>
 
@@ -260,6 +260,8 @@ import { AuthService } from '../../services/auth.service';
       width: 100%; border: 1.5px solid #D0D5DD; border-radius: 10px; padding: 10px 12px;
       font-size: 0.9rem; font-family: inherit; margin-top: 6px; box-sizing: border-box;
     }
+    .dictamen-motivo { background: #FFFFFF; color: #111827; }
+    .dictamen-motivo::placeholder { color: #667085; opacity: 1; }
     .full-width { width: 100%; margin-top: 16px; padding: 14px; border-radius: 12px; font-weight: 700; font-size: 1rem; border: none; cursor: pointer; }
     .pm-btn-primary { background: #00C2E8; color: white; }
     .pm-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
