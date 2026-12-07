@@ -139,6 +139,10 @@ html, body {
   color: white;
 }
 
+ion-tabs.about-button-enabled ion-content {
+  --padding-bottom: 64px;
+}
+
 /* Reduced motion preference */
 @media (prefers-reduced-motion: reduce) {
   .pm-btn-primary, .pm-btn-danger, .pm-btn-warning, .pm-card {

@@ -1,19 +1,20 @@
 import { Component, EnvironmentInjector, inject } from '@angular/core';
-import { IonTabs, IonTabBar, IonTabButton, IonIcon, IonLabel } from '@ionic/angular';
+import { IonTabs, IonTabBar, IonTabButton, IonIcon, IonLabel, IonAlert } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { home, paw, pawOutline, person, heart, map, heartCircleOutline } from 'ionicons/icons';
+import { home, paw, pawOutline, person, heart, map, heartCircleOutline, informationCircleOutline } from 'ionicons/icons';
 
 @Component({
   selector: 'app-tabs',
   templateUrl: 'tabs.page.html',
   styleUrls: ['tabs.page.scss'],
   standalone: true,
-  imports: [IonTabs, IonTabBar, IonTabButton, IonIcon, IonLabel],
+  imports: [IonTabs, IonTabBar, IonTabButton, IonIcon, IonLabel, IonAlert],
 })
 export class TabsPage {
   public environmentInjector = inject(EnvironmentInjector);
+  acercaAbierto = false;
 
   constructor() {
-    addIcons({ home, paw, pawOutline, person, heart, map, heartCircleOutline });
+    addIcons({ home, paw, pawOutline, person, heart, map, heartCircleOutline, informationCircleOutline });
   }
 }

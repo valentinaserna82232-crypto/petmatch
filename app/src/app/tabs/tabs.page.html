@@ -1,4 +1,4 @@
-<ion-tabs>
+<ion-tabs class="about-button-enabled">
   <ion-tab-bar slot="bottom">
 
     <ion-tab-button tab="inicio">
@@ -33,3 +33,22 @@
 
   </ion-tab-bar>
 </ion-tabs>
+
+<button
+  type="button"
+  class="about-fab"
+  aria-label="Acerca de"
+  [attr.aria-expanded]="acercaAbierto"
+  (click)="acercaAbierto = true">
+  <ion-icon name="information-circle-outline" aria-hidden="true"></ion-icon>
+  <span>Acerca de…</span>
+</button>
+
+<ion-alert
+  [isOpen]="acercaAbierto"
+  header="Acerca de PetMatch"
+  subHeader="Versión 0.0.1"
+  message="PetMatch ayuda a conectar mascotas que buscan un hogar con personas interesadas en adoptarlas, y facilita compartir reportes y encontrar redes de apoyo para su bienestar."
+  [buttons]="['Cerrar']"
+  (didDismiss)="acercaAbierto = false">
+</ion-alert>
